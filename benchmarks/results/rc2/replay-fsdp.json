@@ -12,7 +12,7 @@
   "after_step": 5,
   "async_checkpoint": true,
   "resumed_step": 4,
-  "restart_seconds": 44.2201,
+  "restart_seconds": 15.7395,
   "final_step": 12,
   "adapter_tensors": 10,
   "losses": [
