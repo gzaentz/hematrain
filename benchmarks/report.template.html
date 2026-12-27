@@ -238,9 +238,10 @@ footer{font-size:14px;display:flex;justify-content:space-between;flex-wrap:wrap;
   <p class="small">Four pairs per format on two macOS CPU ranks. Each timing covers six batch-eight updates after two warmup steps. The full launch adds setup, warmup, a ninth step, checkpointing, export and exit. We grade that export on 160 held-out inputs with greedy generation. No answers are included in those inputs.</p>
  </details>
  <details><summary>Trade memory for fewer FSDP weight transfers</summary>
-  <p id="shardTrade"></p>
+  <div class="controls"><label for="retentionPlan">Weights kept between tokens</label><select id="retentionPlan"><option value="sharded">All gathered weights</option><option value="budgeted">256 MiB budget</option></select></div>
+  <p id="shardTrade" aria-live="polite"></p>
   <div class="tableWrap"><table><thead><tr><th>Pair</th><th>First</th><th>Retained tok/s</th><th>Default tok/s</th><th>Ratio</th></tr></thead><tbody id="shardPairs"></tbody></table></div>
-  <p class="small">Two CPU ranks on macOS. Four generations per prompt and up to eight new tokens each. Both arms share histories and take two policy updates per GRPO batch. The digests of sampled actions, masks and rewards agree throughout warmup and measurement. <a href="../benchmarks/results/rc2/sharded.json">FSDP runs ↗</a></p>
+  <p class="small">Two CPU ranks on macOS. Four generations per prompt and up to eight new tokens each. Both arms share histories and take two policy updates per GRPO batch. The digests of sampled actions, masks and rewards agree throughout warmup and measurement. Each option ran separately with its own control. <a href="../benchmarks/results/rc2/sharded.json">All weights ↗</a> · <a href="../benchmarks/results/rc2/budgeted.json">Budgeted ↗</a></p>
  </details>
  <details><summary>Compare longer prompts with longer replies</summary>
   <div class="controls"><label for="policyShape">Full GRPO updates</label><select id="policyShape"><option value="long">Long prompts, short replies</option><option value="sums">Short prompts, longer replies</option></select></div>
@@ -529,13 +530,19 @@ function showWorkflow(){
 el("evalBatch").addEventListener("change",showWorkflow);
 showWorkflow();
 el("cross").innerHTML=[["PyTorch DDP",now.crossover],["RC2 · sharing off",now.sharing]].flatMap(([label,series])=>series.map((x,i)=>row([link(x.file,i===0?"4":"8"),label,fmt(x.rows,0),fmt(x.shared,0),fmt(x.median,2)+"×",x.wins+" / 6"]))).join("");
-const shard = now.sharded;
 el("formats").innerHTML=["instruction","query"].map(k=>{
  const f=now.formats[k];
  return row([link(f.file,k==="instruction"?"Instruction":"Ticket"),f.packed+" / 12",fmt(100*(1-f.effective/f.rows))+"%",ratio(f.median),ratio(f.launch),f.correct.join(" / "),f.changed]);
 }).join("");
-el("shardTrade").textContent="Retaining gathered parameters during generation gave a median "+fmt(shard.median,2)+"× speed ratio. Peak worker memory rose from "+fmt(shard.rss[1]/1e9,2)+" to "+fmt(shard.rss[0]/1e9,2)+" GB. Each device must briefly fit the full gathered model on top of local shards and generation buffers.";
-el("shardPairs").innerHTML=shard.ratios.map((r,i)=>row([i+1,i%2?"Default":"Retain",fmt(shard.rates[0][i],2),fmt(shard.rates[1][i],2),fmt(r,2)+"×"])).join("");
+function showShardPlan(){
+ const limited=el("retentionPlan").value==="budgeted", s=limited?now.budgeted:now.sharded;
+ const subject=limited?"Holding "+s.kept+" of "+s.total+" units ("+fmt(s.retained/1048576,1)+" MiB)":"Holding all weights";
+ const extra=limited?" Full launch ratio "+fmt(s.launch,2)+"×. The budget covers retained weights. Shards, workspaces, transient gathers and cache require additional memory.":" Each device must briefly fit the full gathered model on top of local shards and generation buffers.";
+ el("shardTrade").textContent=subject+" gave a median "+fmt(s.median,2)+"× throughput ratio and "+s.wins+" of 4 wins. Median peak worker RSS was "+fmt(s.rss[0]/1e9,2)+" GB with retention and "+fmt(s.rss[1]/1e9,2)+" GB by default."+extra;
+ el("shardPairs").innerHTML=s.ratios.map((r,i)=>row([i+1,i%2?"Default":"Retain",fmt(s.rates[0][i],2),fmt(s.rates[1][i],2),fmt(r,2)+"×"])).join("");
+}
+el("retentionPlan").addEventListener("change",showShardPlan);
+showShardPlan();
 function showPolicyShape(){
  const key=el("policyShape").value, proof=now[key];
  const question=key==="long"?"Eight worked examples brought each prompt to 383–407 tokens.":"The base model answered 46-token arithmetic prompts with up to 48 new tokens. This is a synthetic speed test.";

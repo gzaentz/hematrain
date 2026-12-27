@@ -235,6 +235,62 @@ def test_crossover_has_an_explicit_private_rendezvous_or_uses_local_spawn():
             peer_plan(*invalid)
 
 
+def test_crossover_detects_worker_drift_under_one_version(tmp_path):
+    from benchmarks.crossover import worker_source_digest
+
+    for name in ("training.py", "prefix.py", "distributed.py"):
+        (tmp_path / name).write_text("# same version")
+    before = worker_source_digest(tmp_path)
+    (tmp_path / "ignored.log").write_text("test")
+    assert worker_source_digest(tmp_path) == before
+    (tmp_path / "training.py").write_text("# updated")
+    assert worker_source_digest(tmp_path) != before
+    (tmp_path / "prefix.py").unlink()
+    with pytest.raises(ValueError, match="requires installed"):
+        worker_source_digest(tmp_path)
+
+
+def test_crossover_cuda_needs_private_pair_and_matching_math(monkeypatch):
+    from types import SimpleNamespace
+
+    import torch
+
+    from benchmarks.crossover import accelerator_info, check_device, peer_plan
+
+    with pytest.raises(ValueError, match="two Linux peers"):
+        check_device("cuda", "float32", None)
+    with pytest.raises(ValueError, match="bfloat16"):
+        check_device("cpu", "bfloat16", None)
+    check_device("cuda", "bfloat16", peer_plan(["192.168.10.10", "192.168.10.11"], 0, 29332))
+    assert accelerator_info(torch.device("cpu")) is None
+    props = SimpleNamespace(name="test", total_memory=1024, major=9, minor=1)
+    monkeypatch.setattr(torch.cuda, "get_device_properties", lambda device: props)
+    monkeypatch.setattr(torch.cuda.nccl, "version", lambda: (2, 27, 3))
+    monkeypatch.setenv("NCCL_NET", "Socket")
+    info = accelerator_info(torch.device("cuda", 0))
+    assert info["requested_network"] == "Socket"
+    assert info["compute_capability"] == [9, 1]
+    assert info["nccl"] == [2, 27, 3]
+    assert info["total_bytes"] == 1024
+    assert json.loads(json.dumps(info)) == info
+
+
+def test_linux_receipts_match_emulated_worker_and_arm_launcher(monkeypatch):
+    from benchmarks import report
+
+    filename = "hematrain-0.1.0rc2-py3-none-any.whl"
+    lab = {"worker_sha256": "b" * 64, "launcher_sha256": "c" * 64}
+    inputs = {
+        "rc2/linux-retention": lab,
+        "rc2/linux-x64": {"worker": filename, filename + "_sha256": lab["worker_sha256"]},
+    }
+    monkeypatch.setattr(report, "read", inputs.__getitem__)
+    report.check_lab_build(lab, "lab")
+    for key in lab:
+        with pytest.raises(ValueError, match="inconsistent benchmark"):
+            report.check_lab_build({**lab, key: "d" * 64}, "lab")
+
+
 def test_peer_ranks_on_one_kernel_are_not_two_hosts():
     from benchmarks.crossover import check_peer_digests
 

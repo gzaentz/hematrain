@@ -19,6 +19,7 @@ from datetime import timedelta
 from importlib.metadata import version
 from pathlib import Path
 
+import hematrain
 from hematrain import __version__
 from hematrain.config import Train
 from hematrain.network import bind_fabric, check_address
@@ -86,24 +87,56 @@ def summarize(rows, batch, warmup):
     )
 
 
-def run(rank, cfg, batch, repeats, reference):
+def check_device(device, dtype, plan):
+    if device == "cuda" and not plan:
+        raise ValueError("CUDA crossover requires two Linux peers with --peers, --rank and --port")
+    if device == "cpu" and dtype != "float32":
+        raise ValueError("bfloat16 requires CUDA")
+
+
+def worker_source_digest(package):
+    """Compare installed code even for two editable installs with one version."""
+    modules = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in package.glob("*.py")}
+    if not {"training.py", "distributed.py", "prefix.py"} <= modules.keys():
+        raise ValueError("the crossover requires installed HemaTrain Python sources")
+    return hashlib.sha256(json.dumps(modules, sort_keys=True).encode()).hexdigest()
+
+
+def accelerator_info(device):
+    """Require identical hardware and math settings across the paired ranks."""
+    if device.type == "cpu":
+        return None
+    import torch
+
+    props = torch.cuda.get_device_properties(device)
+    return dict(
+        name=props.name,
+        compute_capability=[props.major, props.minor],
+        total_bytes=props.total_memory,
+        cuda=torch.version.cuda,
+        nccl=list(torch.cuda.nccl.version()),
+        requested_network=os.environ.get("NCCL_NET", "automatic"),
+        float32_matmul_precision=torch.get_float32_matmul_precision(),
+    )
+
+
+def run(rank, cfg, batch, repeats, reference, device):
     import torch
     import torch.distributed as dist
 
     from hematrain.data import BatchStream, JsonlDataset
-    from hematrain.distributed import wrap
+    from hematrain.distributed import synchronize, wrap
     from hematrain.model import load
     from hematrain.prefix import pack
     from hematrain.training import sft_step
 
-    device = torch.device("cpu")
     arms = ("hematrain", reference)
     configs = {"hematrain": cfg, reference: replace(cfg, prefix_sharing=False)}
     models, params = {}, {}
     for arm in arms:
         base, tokenizer = load(configs[arm])
-        params[arm] = [p for p in base.parameters() if p.requires_grad]
         models[arm] = wrap(base, configs[arm], device, {}).train()
+        params[arm] = [p for p in models[arm].parameters() if p.requires_grad]
     initial = [p.detach().clone() for p in params[reference]]
     if not all(torch.equal(p, q) for p, q in zip(params["hematrain"], initial, strict=True)):
         raise RuntimeError("different initial adapters")
@@ -122,7 +155,7 @@ def run(rank, cfg, batch, repeats, reference):
     if len(batches) != 192 // batch:
         raise RuntimeError("expected one complete training epoch")
     # Count actual forward input positions, including padding in ordinary rows.
-    sizes = torch.zeros(3, dtype=torch.int64)
+    sizes = torch.zeros(3, dtype=torch.int64, device=device)
     for b in batches[warmup:]:
         ids = b["input_ids"]
         tree = pack(ids, b["attention_mask"], b["labels"][:, 1:].ne(-100), device)
@@ -142,13 +175,18 @@ def run(rank, cfg, batch, repeats, reference):
         for step, b in enumerate(batches):
             for arm in arms if (trial + step) % 2 == 0 else arms[::-1]:
                 dist.barrier()
+                # Bound both arms by host time through completion of device work.
+                synchronize(device)
                 start_time = time.perf_counter()
                 if arm != "torch":
                     stats = sft_step(models[arm], [b], optim[arm], configs[arm], device)
                     loss, tokens = stats["loss"], stats["tokens"]
                 else:
                     loss, tokens = update(models[arm], optim[arm], [b], params[arm], cfg.clip)
-                duration = torch.tensor(time.perf_counter() - start_time, dtype=torch.float64)
+                synchronize(device)
+                duration = torch.tensor(
+                    time.perf_counter() - start_time, dtype=torch.float64, device=device
+                )
                 dist.all_reduce(duration, op=dist.ReduceOp.MAX)
                 rows[arm].append((tokens, loss, duration.item()))
         for arm in arms:
@@ -191,12 +229,15 @@ def worker(rank, root, args):
         max_length=96,
         prefix_sharing=True,
         timeout_seconds=180,
+        device=args.device,
+        dtype=args.dtype,
     )
     if args.plan:
         from hematrain.distributed import connect
 
-        connect(cfg, args.plan, rank, 0)
+        device = connect(cfg, args.plan, rank, 0)
     else:
+        device = torch.device("cpu")
         bind_fabric({"nodes": [{"address": "127.0.0.1"}]}, 0)
         dist.init_process_group(
             "gloo",
@@ -209,33 +250,37 @@ def worker(rank, root, args):
         from hematrain.checkpoint import fingerprint_run
         from hematrain.distributed import agreement, gather
 
+        accelerator = accelerator_info(device)
         boots = []
         if args.plan:
-            local = torch.tensor(list(linux_boot_digest()), dtype=torch.uint8)
+            local = torch.tensor(list(linux_boot_digest()), dtype=torch.uint8, device=device)
             boots = [bytes(t.tolist()).hex() for t in gather(local)]
             check_peer_digests(boots)
         split = hashlib.sha256((root / "train.jsonl").read_bytes()).hexdigest()
         versions = {k: version(k) for k in ("torch", "transformers", "peft", "tokenizers")}
+        worker_digest = worker_source_digest(Path(hematrain.__file__).parent)
         signature = fingerprint_run(
             {
                 "batch": args.batch,
+                "device": cfg.device,
+                "dtype": cfg.dtype,
+                "accelerator": accelerator,
                 "repeats": args.repeats,
                 "reference": args.reference,
                 "versions": versions,
                 "data": split,
                 "runtime": __version__,
                 "platform": platform.platform(),
+                "worker": worker_digest,
                 "source": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                 "reference_source": hashlib.sha256(
                     Path(__file__).with_name("torch_baseline.py").read_bytes()
                 ).hexdigest(),
             }
         )
-        agreement(signature, torch.device("cpu"), "crossover versions, input and settings")
-        result = run(rank, cfg, args.batch, args.repeats, args.reference)
-        agreement(
-            fingerprint_run(result), torch.device("cpu"), "crossover times, losses and final adapters"
-        )
+        agreement(signature, device, "crossover versions, input and settings")
+        result = run(rank, cfg, args.batch, args.repeats, args.reference, device)
+        agreement(fingerprint_run(result), device, "crossover times, losses and final adapters")
         if rank == 0:
             result["environment"] = dict(
                 model=MODEL,
@@ -250,7 +295,11 @@ def worker(rank, root, args):
                 boot_digests=boots,
                 backend=dist.get_backend(),
                 versions=versions,
-                device="cpu",
+                device=cfg.device,
+                dtype=cfg.dtype,
+                accelerator=accelerator,
+                settings_sha256=signature,
+                worker_source_sha256=worker_digest,
                 global_batch=args.batch,
                 dataset=dict(
                     name="PolyAI/BANKING77",
@@ -271,8 +320,10 @@ def main():
     p.add_argument("--report", type=Path, required=True)
     p.add_argument("--batch", type=int, choices=(4, 8), default=4)
     p.add_argument("--repeats", type=int, default=6)
+    p.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
+    p.add_argument("--dtype", choices=("float32", "bfloat16"), default="float32")
     p.add_argument(
-        "--peers", nargs=2, metavar=("IP0", "IP1"), help="private IPv4 address per Linux CPU host"
+        "--peers", nargs=2, metavar=("IP0", "IP1"), help="private IPv4 address per Linux host"
     )
     p.add_argument("--rank", type=int, choices=(0, 1), help="this host's index in --peers")
     p.add_argument("--port", type=int, help="private rendezvous port for --peers")
@@ -285,6 +336,7 @@ def main():
     args = p.parse_args()
     try:
         args.plan = peer_plan(args.peers, args.rank, args.port)
+        check_device(args.device, args.dtype, args.plan)
     except ValueError as exc:
         p.error(str(exc))
     if args.repeats < 2 or args.repeats % 2:

@@ -85,7 +85,7 @@ Blood requires `world × micro_batch × accumulate = global_batch`. It uses orde
 | `mode`, `strategy` | Defaults to `sft`, `ddp`. Also supports `grpo`, `fsdp`, `hsdp` and experimental `diloco` for both modes. FSDP2 block loading supports standard unquantized Llama, Mistral, Qwen2 and Qwen3 parameter layouts |
 | `prefix_sharing` | Default false. Reuse repeated prompt histories for [SFT and GRPO](optimization.md) on supported SDPA models |
 | `retain_rollout_weights` | Default false. Sharded GRPO only. Keep gathered parameters between tokens of a rollout microbatch |
-| `rollout_weight_budget_mib` | With retention enabled, zero keeps all units. A positive integer limits the logical size of retained units in MiB. Allow additional room for local shards, other gathers, KV cache and workspace |
+| `rollout_weight_budget_mib` | With retention enabled, zero keeps all units. A positive integer limits the gathered weight estimate for retained units in MiB, including shard padding. Allow additional room for local shards, other gathers, KV cache and workspace |
 | `gradient_compression` | Default `none`. DDP-only experiments include `fp16` and, for two target ranks, `int12` and `int8`. Applies to gradient exchange in SFT or GRPO |
 | `benchmark_warmup` | Default 0. Set automatically by the [paired launcher](optimization.md#run-a-paired-measurement). Uses fresh, synchronous jobs with one final save |
 | `device`, `dtype`, `activation_checkpointing` | CPU uses float32. CUDA supports float32 and bfloat16. Non-reentrant activation checkpointing is SFT-only. Every GPU must support the requested dtype |

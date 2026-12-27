@@ -1,4 +1,4 @@
-"""Plain PyTorch DDP and optional DeepSpeed ZeRO-2 references for paired CPU SFT."""
+"""Plain PyTorch DDP updates and optional CPU DeepSpeed ZeRO-2 reference."""
 
 from __future__ import annotations
 
@@ -39,29 +39,29 @@ def batch_groups(stream, *, rank, world, global_batch, micro_batch):
         epoch += 1
 
 
-def target_loss(model, batch):
+def target_loss(model, batch, *, device="cpu"):
     """Project only positions whose next token contributes to SFT."""
     import torch.nn.functional as F
 
     from hematrain.model import SELECTIVE_MODELS
 
     targets = batch["labels"][:, 1:]
+    ids = batch["input_ids"].to(device)
+    mask = batch["attention_mask"].to(device)
     if model.module.config.model_type in SELECTIVE_MODELS:
         valid = targets.ne(-100)
         logits = model(
-            input_ids=batch["input_ids"],
-            attention_mask=batch["attention_mask"],
+            input_ids=ids,
+            attention_mask=mask,
             use_cache=False,
-            logits_to_keep=F.pad(valid, (0, 1), value=False),
+            logits_to_keep=F.pad(valid, (0, 1), value=False).to(device),
         ).logits
         labels = targets[valid]
     else:
-        logits = model(
-            input_ids=batch["input_ids"], attention_mask=batch["attention_mask"], use_cache=False
-        ).logits[:, :-1]
+        logits = model(input_ids=ids, attention_mask=mask, use_cache=False).logits[:, :-1]
         labels = targets
     return F.cross_entropy(
-        logits.float().reshape(-1, logits.size(-1)), labels.reshape(-1), reduction="sum"
+        logits.float().reshape(-1, logits.size(-1)), labels.reshape(-1).to(device), reduction="sum"
     )
 
 
@@ -70,22 +70,23 @@ def update(model, optimizer, batches, params, clip, *, zero2=False):
     import torch
     import torch.distributed as dist
 
-    count = torch.tensor(sum(int(b["labels"][:, 1:].ne(-100).sum()) for b in batches))
+    device = params[0].device
+    count = torch.tensor(sum(int(b["labels"][:, 1:].ne(-100).sum()) for b in batches), device=device)
     dist.all_reduce(count)
     if not count.item():
         raise ValueError("no target tokens in this update")
-    loss_sum = torch.zeros(())
+    loss_sum = torch.zeros((), device=device)
     if zero2:
         if len(batches) != 1:
             raise ValueError("ZeRO-2 benchmark requires one microbatch per rank")
-        loss = target_loss(model, batches[0])
+        loss = target_loss(model, batches[0], device=device)
         model.backward(loss * (dist.get_world_size() / count))
         loss_sum += loss.detach()
         model.step()
     else:
         for i, batch in enumerate(batches):
             with model.no_sync() if i < len(batches) - 1 else nullcontext():
-                loss = target_loss(model, batch)
+                loss = target_loss(model, batch, device=device)
                 (loss * (dist.get_world_size() / count)).backward()
                 loss_sum += loss.detach()
         torch.nn.utils.clip_grad_norm_(params, clip, error_if_nonfinite=True)

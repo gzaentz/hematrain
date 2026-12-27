@@ -100,9 +100,34 @@ def build_bundle(out, name, source, wheel, binary):
     return target
 
 
+def verify_linux_receipts(wheel, launchers, receipts):
+    """Require the same artifacts exercised on each Linux architecture."""
+    import json
+
+    arm = json.loads((receipts / "linux-retention.json").read_bytes())
+    x64 = json.loads((receipts / "linux-x64.json").read_bytes())
+    if not (
+        arm["worker"] == x64["worker"] == wheel.name
+        and arm["worker_sha256"] == x64[wheel.name + "_sha256"] == digest(wheel)
+    ):
+        raise ValueError("release wheel differs from tested Linux worker")
+    expected = {
+        "linux-arm64": arm["launcher_sha256"],
+        "linux-x64": x64["hematrain-linux-x64_sha256"],
+    }
+    for target, value in expected.items():
+        if target not in launchers or digest(launchers[target]) != value:
+            raise ValueError(f"release launcher differs from tested {target} binary")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("launchers", nargs="*", help="target=path, otherwise bundle the current host")
+    parser.add_argument(
+        "--match-linux",
+        action="store_true",
+        help="require the worker and both Linux binaries to match release measurements",
+    )
     args = parser.parse_args()
     os.chdir(ROOT)
     version = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
@@ -178,14 +203,17 @@ def main():
         + platform.machine().lower().replace("aarch64", "arm64").replace("x86_64", "x64")
     )
     artifacts = [wheel, sdist]
-    used = set()
+    launchers = {}
     for arg in args.launchers or [host + "=bin/hematrain"]:
         target, _, value = arg.partition("=")
-        if target not in ARCHES or target in used:
+        if target not in ARCHES or target in launchers:
             parser.error("expected unique target=path for " + ", ".join(ARCHES))
         binary = Path(value)
         verify_binary(binary, target, label)
-        used.add(target)
+        launchers[target] = binary
+    if args.match_linux:
+        verify_linux_receipts(wheel, launchers, ROOT / "benchmarks/results/rc2")
+    for target, binary in launchers.items():
         artifacts.append(build_bundle(out, f"hematrain-{label}-{target}", source, wheel, binary))
     checks = "".join(f"{digest(path)}  {path.name}\n" for path in sorted(artifacts))
     (out / "SHA256SUMS").write_text(checks, encoding="ascii")

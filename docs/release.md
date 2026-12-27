@@ -17,7 +17,7 @@ python -m benchmarks.report --check
 
 Use a fresh directory for measurements. Existing complete example exports will be validated and reused. The numerical and failure tests create their own temporary jobs. Allow loopback sockets and four CPU workers. Run these tests serially to keep the ports available. The gate includes the following checks.
 
-1. Compile, lint, type-check and test the [Blood controller](../conductor/main.blood) and [placement arithmetic](../conductor/placement.blood). Check the Python code with Ruff and pytest. [Four negative compilation tests](../tests/test_effects.py) insert forbidden calls into temporary copies of the native indexer. Each must fail for the specific missing service.
+1. Compile, lint, type-check and test the [Blood controller](../conductor/main.blood) and [placement arithmetic](../conductor/placement.blood). An [independent ascending search](../conductor/placement_test.blood) covers 138,240 combinations of failed hosts, target and minimum host counts, workers, microbatch sizes and global batches. Check the Python code with Ruff and pytest. [Four negative compilation tests](../tests/test_effects.py) insert forbidden calls into temporary copies of the native indexer. Each must fail for the specific missing service.
 2. Run local two-rank Gloo all-reduce and all-gather, train the offline SFT fixture, then use its adapter for the policy job. The offline examples use real model operations on synthetic data.
 3. [Numerical parity](../tools/parity.py) compares a single worker with two-rank DDP and FSDP2 and four-rank HSDP (two replicas, two shards each). It checks every loss and adapter checkpoint from an uneven-length, multi-shard local Llama fixture. The HSDP and FSDP workers stage checkpoints asynchronously. A second pass with `--resize` stops at steps two and four, halves the rank count for the middle segment, then restores the original layout.
 4. [DiLoCo parity](../tools/diloco_parity.py) compares independent local optimizers and an outer PyTorch Nesterov optimizer at each boundary. The policy fixture generates and scores actions independently with a full-prefix reference. It checks useful reward variance and verifies the output projection against full logits.
@@ -70,18 +70,18 @@ blood build --release -o /tmp/hematrain-linux-arm64
 BLOOD_CC=x86_64-linux-gnu-clang blood build --release --target linux-x64 -o /tmp/hematrain-linux-x64
 ```
 
-Launchers are unsigned. Check hashes from a trusted channel. The tests compile and run the macOS ARM64 and Linux ARM64 launchers. The [emulated Linux x86-64 test](../benchmarks/results/linux-x64.json) installed the wheel offline, exercised both Gloo collectives, trained 24 SFT updates and 12 GRPO updates across two workers, and reopened the completed export. It verifies compatibility in that environment. It supplies no native x86-64 performance measurements.
+Launchers are unsigned. Check hashes from a trusted channel. The tests compile and run the macOS ARM64 and Linux ARM64 launchers. The [emulated Linux x86-64 test](../benchmarks/results/rc2/linux-x64.json) installed the wheel offline, exercised both Gloo collectives, trained 24 SFT updates and 12 GRPO updates across two workers, and reopened the completed export. It verifies compatibility in that environment. Each Linux container checks digests on receipt of the launcher and worker. The report cross-checks the ARM64 launcher hash across Linux runs and the worker hash across architectures. It supplies no native x86-64 performance measurements.
 
 ## Package
 
-Use a clean reviewed checkout. The following example collects the three target binaries into separate archives.
+Use a clean reviewed checkout. For the measured release, require the wheel and both Linux binaries to match the recorded test hashes before writing any launcher archive.
 
 ```sh
-make package LAUNCHERS="macos-arm64=bin/hematrain linux-arm64=bin/hematrain-linux-arm64 linux-x64=bin/hematrain-linux-x64"
+make package LAUNCHERS="--match-linux macos-arm64=bin/hematrain linux-arm64=bin/hematrain-linux-arm64 linux-x64=bin/hematrain-linux-x64"
 (cd dist && shasum -a 256 -c SHA256SUMS)
 ```
 
-A host-only build uses `make package` after `make build`. The [packager](../tools/release.py) verifies architecture and version markers, source contents, wheel CRC and Python files, notices and extracted launcher and wheel digests. The archives include the wheel, native binary, job examples, supporting source, benchmark receipts and documentation. Use the Git checkout to rebuild packages. The Python sdist includes source and the dependency lock. It contains no pretrained model, private input, or compiler. Repeat the [installation smoke test](operations.md#install) in an empty directory outside the checkout with no project `PYTHONPATH`. Verify the job reopens its own exported adapter.
+For local rebuilds with different toolchains or new worker sources, omit `--match-linux`. Only claim measured results for matching artifacts. A host-only build uses `make package` after `make build`. The [packager](../tools/release.py) verifies architecture and version markers, source contents, wheel CRC and Python files, notices and extracted launcher and wheel digests. The archives include the wheel, native binary, job examples, supporting source, benchmark receipts and documentation. Use the Git checkout to rebuild packages. The Python sdist includes source and the dependency lock. It contains no pretrained model, private input, or compiler. Repeat the [installation smoke test](operations.md#install) in an empty directory outside the checkout with no project `PYTHONPATH`. Verify the job reopens its own exported adapter.
 
 ## Before relying on a GPU fleet
 

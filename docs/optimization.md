@@ -2,6 +2,8 @@
 
 Start by measuring an ordinary DDP run that fits in memory. Keep the dataset, model, seed, global batch, optimizer, update count and evaluation fixed. Tune for time to the required validation score. A faster step with poorer validation can cost more overall.
 
+With CUDA bfloat16, DDP retains FP32 adapter parameters while FSDP2 can cast the gathered adapters to the configured forward precision. The sharded optimizer keeps FP32 adapter state. A shared dtype setting across strategies does not guarantee identical arithmetic. Use float32 for initial parity checks and compare validation quality again after changing precision.
+
 ## Share a repeated prompt
 
 Set `"prefix_sharing": true` under `train` for a compatible job. It is opt-in. The worker checks for a full-attention Llama, Qwen2 or Qwen3 using SDPA, zero attention dropout and a supported fixed RoPE scheme. It rejects sliding windows, unknown positional schemes and alternate attention backends. LoRA dropout is zero throughout HemaTrain.
@@ -29,7 +31,7 @@ For GRPO with `fsdp` or `hsdp`, `"retain_rollout_weights": true` keeps the gathe
 }
 ```
 
-The planner counts global parameter elements times their stored element size once per weight, including tied embeddings. It assigns each transformer block its own cost and groups the remaining parameters at the root. It takes the largest whole units that fit, breaking ties by model order. This greedy selection can leave space unused. If no unit fits, the worker reports an error. All ranks check the same plan before training. The `ready` event reports `retained_units`, `sharded_units` and `retained_weight_bytes`.
+The planner charges each gathered weight once, including tied embeddings. The estimate includes padding to equal shard sizes and uses the stored element size even when a forward pass casts to a smaller type. It assigns each transformer block its own cost and groups the remaining parameters at the root. It takes the largest whole units that fit, breaking ties by model order. This greedy selection can leave space unused. If no unit fits, the worker reports an error. All ranks check the same plan before training. A restart recalculates it for the current shard group. The `ready` event reports `retained_units`, `sharded_units` and `retained_weight_bytes`.
 
 **Leave headroom.** Local shards, temporary gathers for other units, optimizer state, allocator overhead and KV cache are additional. This setting cannot bound total device memory. Qualify representative long inputs before launching a full run. The [two-worker test](../tests/test_rollout_weights.py) counts actual gather calls and input bytes, verifies the next gradient and injects failures at different retention levels.
 
@@ -60,3 +62,27 @@ The first hosts in the inventory form the smaller placement. Both arms keep the 
 A change in rank count can alter rounding order enough to reject a trial. Sampling also changes with rank count, so GRPO cannot use this comparison. A single rank can have a different memory peak from a larger group. Qualify each placement first.
 
 Only synchronous DDP, FSDP and HSDP are supported by the other two switches. DiLoCo has a different update rule. See [the measurement record](../benchmarks/README.md) for the tested boundaries.
+
+## Compare CUDA workers against PyTorch DDP
+
+The CUDA crossover is experimental. These instructions use machines you already control. No GPU measurements are included in this release.
+
+Use two Linux hosts on the same trusted private fabric. Install the same source checkout, locked Python dependencies and a CUDA build of the pinned PyTorch release. Stage the [verified SmolLM2 and BANKING77 inputs](../benchmarks/README.md#reproduction) on each host. Each rank holds **two independent copies** of the 135M model and its optimizer during this test. Keep the GPU and network idle otherwise. Reserve a private rendezvous port and allow the additional dynamic peer ports only between these two hosts. Follow the [private network requirements](../SECURITY.md). The model directory and report paths are local to each host.
+
+Launch this command on both peers, setting `RANK=0` on the first host and `RANK=1` on the second. Substitute the two actual addresses in rank order. Select the GPU with `CUDA_VISIBLE_DEVICES`. The test uses the first visible GPU on each peer.
+
+```sh
+export RANK=0
+mkdir -p runs
+NCCL_NET=Socket CUDA_VISIBLE_DEVICES=0 python -m benchmarks.crossover \
+  --model models/SmolLM2-135M-Instruct --banking77 data/banking77 \
+  --device cuda --dtype float32 --peers 10.0.0.10 10.0.0.11 \
+  --rank "$RANK" --port 29904 --batch 4 --repeats 6 \
+  --reference torch --report runs/gpu-b4.json
+```
+
+This example requests NCCL's TCP socket backend. For a separate RDMA trial, qualify the adapters and fabric on both hosts first, then use the appropriate [NCCL network selection](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html#nccl-net). Setting the socket interface alone does not select an RDMA adapter. Inspect NCCL diagnostics on both hosts. The report records the requested network.
+
+Only rank zero writes the report. Use fresh report names. Repeating at batch eight or with `--reference standard` answers different questions. The `torch` arm uses ordinary selected-position cross entropy with synchronous reductions. The `standard` arm uses HemaTrain's own update with prefix sharing disabled. Both use the same DDP settings, starting weights and tokenized CPU rows. Each step includes transfer of the model inputs. The learners alternate first position at every update, reversing the order at every epoch. [CUDA synchronization](https://docs.pytorch.org/docs/stable/generated/torch.cuda.synchronize.html) brackets the timer and each step records the slower rank.
+
+The check requires separate Linux boots, matching accelerator descriptions, matrix precision, package versions, HemaTrain Python sources, benchmark and reference scripts, and training split digests. Each epoch must pass the [per-step loss checks](../benchmarks/compare.py) and the final relative L2 adapter difference must be at most 0.001. A `--dtype bfloat16` run can miss those tolerances. A failed comparison produces no speed report. Distinct guest kernels can still share hardware. Verify the actual placement and [NCCL transport](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html) before generalizing. This experiment excludes startup, tokenization, checkpointing and evaluation. For the time to complete a real job, also run the [paired launcher](#run-a-paired-measurement).

@@ -1,10 +1,12 @@
 # HemaTrain RC2 measurements
 
+The original macOS 135M comparisons and grading runs use the worker from Git revision `e4238cedcde8c7f1ee547d7e4b8e0bb28cd4f44e`. The source for those runs can be rebuilt from that revision. The 256 MiB trial uses revision `1dd5091c52613a5ee6dc5e953a245228730d4b75`. The packaged worker also accounts for padding when shapes split unevenly. All 272 base tensors and all 120 starting adapter tensors in that trial had an even first dimension on two ranks. The Linux receipts identify the packaged worker by SHA-256. All comparisons below were run on CPU.
+
 ## How to read the speed tests
 
 The reference and candidate alternate first position. The primary comparisons report the median of six ratios. Each ratio divides RC2 tokens per second by the reference rate in the same pair. Other experiments specify their own trial counts. The rates in the table are the two separate medians. Dividing those medians answers a different question. The machine was shared and conditions changed during the study. Compare inside each row. Six trials do not establish a hardware-independent ranking.
 
-- **SFT.** Each side processes the full 192-example split in the same order. We warm up on 32 examples, then time 160 examples. At global batch four this is eight warmup and 40 timed updates. At eight it is four and 20. Only 320 target tokens count, including EOS. The ordinary PyTorch path already projects just the supervised positions. All comparisons use the same adapter, AdamW settings and FP32.
+- **SFT.** Each side processes the full 192-example split in the same order. We warm up on 32 examples, then time 160 examples. At global batch four this is eight warmup and 40 timed updates. At eight it is four and 20. Only 320 target tokens count, including EOS. The ordinary PyTorch path already projects just the supervised positions. The [two-host CUDA procedure](../docs/optimization.md#compare-cuda-workers-against-pytorch-ddp) can repeat the alternating-step comparison on a private fabric. All comparisons use the same adapter, AdamW settings and FP32.
 - **GRPO.** Both arms load the same seed-42 DDP SFT export. Two batches warm up the workers. The timer covers six more batches, including decoding, reward and reference evaluation, backward passes and 12 optimizer updates. Four prompts per batch and four generations per prompt give 96 measured completions. These are unusually short answers with a four-token cap. Reported rates count valid sampled actions once, including EOS.
 - **Timing.** [RC2](../hematrain/measurement.py) brackets the measured window with barriers, records the longest elapsed time across ranks, and includes metrics and the input pipeline. Each native run uses one extra step for a final checkpoint outside the timer. Both ordinary PyTorch and ZeRO-2 use barrier-bounded windows. RC1 exposes only rank-zero time after a synchronous post-optimizer metric reduction. Cross-release comparisons include every change to the worker. An earlier exploratory RC2 SFT timer could miss the slow worker’s last optimizer step. We discarded those timings and reran the comparisons.
 - **Memory.** Peak RSS is the largest high-water mark of any worker process, including setup. In particular, standard DDP synchronizes the initial weights, whereas HemaTrain checks materialized replica digests. RSS does not measure just activations or total machine memory.
@@ -187,7 +189,7 @@ The full workflow benchmark validates against the archived [three-seed scores](r
 
 ### Repeat with longer prompts and sharded weights
 
-Start with the seed-42 GRPO job. Keep both the original data directory and the adapter export. The code below creates two new jobs. The first switches FSDP weight retention with an eight-token generation cap. For the second, prepend eight labeled demonstrations in a fixed round-robin order, two from each training category. No held-out query appears in the context.
+Start with the seed-42 GRPO job. Keep both the original data directory and the adapter export. The first two jobs test full and partial FSDP weight retention with an eight-token generation cap. For the long-prompt job, prepend eight labeled demonstrations in a fixed round-robin order, two from each training category. No held-out query appears in the context.
 
 ```sh
 base="$out/stages-42"
@@ -203,6 +205,9 @@ cfg = job["train"]
 cfg.update(strategy="fsdp", prefix_sharing=True, max_new_tokens=8,
            async_checkpoint=False, output=str(out / "shard-study"))
 (out / "shard-study.json").write_text(json.dumps(job, indent=2) + "\n")
+limited = dict(job, train=dict(cfg, retain_rollout_weights=True, rollout_weight_budget_mib=256,
+                                output=str(out / "budget")))
+(out / "budget.json").write_text(json.dumps(limited, indent=2) + "\n")
 
 def examples(split):
     return [json.loads(line) for line in (base / split / "train.jsonl").read_text().splitlines()]
@@ -228,6 +233,8 @@ cfg.update(strategy="ddp", data=str(data), max_length=512, output=str(out / "lon
 PY
 python -m benchmarks.fleet "$out/shard-study.json" --switch retain_rollout_weights \
   --warmup 2 --steps 6 --repeats 4 --report "$out/sharded.json"
+python -m benchmarks.fleet "$out/budget.json" --switch retain_rollout_weights \
+  --warmup 2 --steps 6 --repeats 4 --report "$out/budgeted.json"
 python -m benchmarks.fleet "$out/long-job.json" --switch prefix_sharing \
   --warmup 1 --steps 3 --repeats 4 --report "$out/long.json"
 ```

@@ -8,6 +8,7 @@ No host mounts, published ports, existing credentials or host SSH configuration.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import subprocess
 import time
@@ -117,6 +118,10 @@ def main():
     if args.compare_only:
         results = {"topology": results["topology"]}
 
+    results["launcher_sha256"] = hashlib.sha256(args.binary.read_bytes()).hexdigest()
+    if args.wheel:
+        results["worker_sha256"] = hashlib.sha256(args.wheel.read_bytes()).hexdigest()
+
     def run(*cmd, stdin=None, fail=True):
         return subprocess.run(
             [*docker, *cmd], input=stdin, capture_output=True, text=True, check=fail, timeout=90
@@ -124,6 +129,11 @@ def main():
 
     def execute(name, *cmd, user="trainer", stdin=None):
         return run("exec", "-i", "--user", user, name, *cmd, stdin=stdin)
+
+    def deliver(name, source, target, digest):
+        run("cp", str(source), f"{name}:{target}")
+        if execute(name, "sha256sum", "--", target).split()[0] != digest:
+            raise RuntimeError(f"lab copy changed: {source.name}")
 
     def write(name, path, text):
         execute(name, "sh", "-c", 'umask 077; cat > "$1"', "write", path, stdin=text)
@@ -222,7 +232,7 @@ with open(sys.argv[1] + "/.writer", "r+") as lock:
             return events
         results[mode if mode != "run" else job["train"].get("mode", "sft")] = {
             "elapsed_seconds": round(time.perf_counter() - t0, 4),
-            "events": events if mode == "probe" else [e for e in events if e["event"] != "step"],
+            "events": events,
         }
         if kill:
             if (
@@ -275,15 +285,24 @@ with open(sys.argv[1] + "/.writer", "r+") as lock:
             cleanup.callback(run, "rm", "-f", name, fail=False)
             if args.wheel:
                 path = "/tmp/" + args.wheel.name
-                run("cp", str(args.wheel), f"{name}:{path}")
+                deliver(name, args.wheel, path, results["worker_sha256"])
                 execute(
-                    name, "python3", "-m", "pip", "install", "--no-index", "--no-deps", path, user="root"
+                    name,
+                    "python3",
+                    "-m",
+                    "pip",
+                    "install",
+                    "--no-index",
+                    "--no-deps",
+                    "--force-reinstall",
+                    path,
+                    user="root",
                 )
                 execute(name, "python3", "-m", "pip", "check")
             else:
                 run("cp", "hematrain", f"{name}:/usr/local/lib/python3.12/site-packages/hematrain")
             run("cp", "examples", f"{name}:/lab/examples")
-            run("cp", str(args.binary), f"{name}:/usr/local/bin/hematrain")
+            deliver(name, args.binary, "/usr/local/bin/hematrain", results["launcher_sha256"])
             execute(name, "chown", "trainer:trainer", "/shared", user="root")
         execute(
             control, "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", "/home/trainer/.ssh/id_ed25519"

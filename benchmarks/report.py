@@ -13,7 +13,7 @@ from statistics import median
 from . import banking
 from .compare import ATOL, RTOL, paired_rates, validate_pair
 from .fleet import launch_ratios
-from .pretrained import MODEL, REVISION
+from .pretrained import DIGESTS, MODEL, REVISION
 from .rollout import GENERATIONS, LENGTH, MAX_LOG_GAP, MAX_TV, MODES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +21,7 @@ RESULTS = ROOT / "benchmarks/results"
 REPORT = ROOT / "docs/evidence.html"
 BANK_TRAIN_HASH = "047af85cb2614eccf4f938156e06d4928b916de2c69ace4c54ee8e0fcc167234"
 BANK_RL_HASH = "4bffd5adf45d94e7748bb54ea2e42ec5ced9677ce9d35a6858e8d32b7138740c"
+BANK_TEST_HASH = "a0bed34f8e98d233e914c8fc00feb1cdf4b21136d5f214df0f37df5d209dda46"
 BANK_TRAIN = dict(name="PolyAI/BANKING77", revision=banking.REVISION, rows=192, sha256=BANK_TRAIN_HASH)
 BANK_RL = dict(BANK_TRAIN, rows=32, sha256=BANK_RL_HASH)
 
@@ -242,8 +243,26 @@ def rollout():
     return {"rates": rates, "max_tv": maximum, "lengths": report["prompt_tokens"]}
 
 
+def check_lab_build(data, name):
+    """Tie every Linux report to the worker tested under x86 emulation and the same ARM launcher."""
+    wheel = "hematrain-0.1.0rc2-py3-none-any.whl"
+    reference = read("rc2/linux-x64")
+    require(
+        reference["worker"] == wheel
+        and data["worker_sha256"] == reference[wheel + "_sha256"]
+        and data["launcher_sha256"] == read("rc2/linux-retention")["launcher_sha256"]
+        and all(
+            len(data[k]) == 64 and all(c in "0123456789abcdef" for c in data[k])
+            for k in ("launcher_sha256", "worker_sha256")
+        ),
+        name,
+    )
+
+
 def network(name, *, limited, pretrained, candidate="diloco"):
     data = read(name)
+    if name.startswith("rc2/"):
+        check_lab_build(data, name)
     require(limited == bool(data.get("egress_discipline")), name)
     if limited:
         links = data["egress_discipline"]
@@ -329,7 +348,7 @@ def banking_scores(*, rc2=False):
             == [
                 BANK_TRAIN_HASH,
                 BANK_RL_HASH,
-                "a0bed34f8e98d233e914c8fc00feb1cdf4b21136d5f214df0f37df5d209dda46",
+                BANK_TEST_HASH,
             ],
             "fixed split contents",
         )
@@ -720,6 +739,7 @@ def paired_switch(
 def linux_prefix():
     name = "rc2/linux-prefix"
     raw = read(name)
+    check_lab_build(raw, name)
     entry = raw["prefix"]
     require(
         raw["worker"] == "hematrain-0.1.0rc2-py3-none-any.whl"
@@ -773,6 +793,14 @@ def crossover(batch, reference="torch", *, guests=False):
     result = dict(file=name, **sizes, **pairs)
     if guests:
         from .crossover import check_peer_digests
+
+        require(
+            env["dtype"] == "float32"
+            and env["accelerator"] is None
+            and len(env["settings_sha256"]) == 64
+            and len(env["worker_source_sha256"]) == 64,
+            name,
+        )
 
         check_peer_digests(env["boot_digests"])
         checks = raw["adapter_checks"]
@@ -883,8 +911,107 @@ def workflow(batch_size):
     return {"file": name, "trials": trials, "nll_gap": max(nll_gaps), **ratios}
 
 
+def check_linux_x64():
+    name = "rc2/linux-x64"
+    record = read(name)
+    sft, policy, reopened = record["jobs"]
+    probes = record["collectives"]
+    require(
+        record["pip_check"] is True
+        and record["launcher"] == "0.1.0-rc.2"
+        and record["torch"].startswith("2.16.0")
+        and "x86-64" in record["environment"]
+        and len(probes) == 4
+        and {(r["collective"], r["bytes_per_input"]) for r in probes}
+        == set(itertools.product(("all_reduce", "all_gather"), (4, 1 << 20)))
+        and all((r["world"], r["backend"], r["trials"]) == (2, "gloo", 6) for r in probes)
+        and all((r["indexer"], r["strategy"], r["world"]) == ("blood", "ddp", 2) for r in record["jobs"])
+        and reopened["resumed"]
+        and reopened["initial"] == reopened["step"] == 12
+        and reopened["mode"] == "grpo"
+        and reopened["adapter"] == policy["adapter"]
+        and policy["completions"] == 384,
+        name,
+    )
+    for row, mode, count, tokens in ((sft, "sft", 24, 192), (policy, "grpo", 12, 384)):
+        require(
+            row["initial"] == 0
+            and row["step"] == count == len(row["losses"])
+            and row["mode"] == mode
+            and row["samples"] == count * 4
+            and row["adapter"] == f"adapter-{count:012d}"
+            and row["valid_tokens"] == tokens
+            and 0 < row["nonzero_gradients"] <= count
+            and all(math.isfinite(x) for x in row["losses"]),
+            name,
+        )
+
+
+def check_drill_trajectory(raw, phase, name):
+    """Replay event order. A restart rolls back all steps beyond its recovered cursor."""
+    events = raw[phase]["events"]
+    last = 24 if phase == "sft" else 12
+    interrupted = raw["loss_phase"] == phase
+    starts = [i for i, r in enumerate(events) if r["event"] == "ready"]
+    require(starts and starts[0] == 0 and len(starts) == 1 + interrupted, name)
+    committed = []
+    for i, start in enumerate(starts):
+        ready = events[start]
+        step = ready["step"]
+        end = starts[i + 1] if i + 1 < len(starts) else len(events)
+        batch = [e for e in events[start:end] if e["event"] == "step"]
+        require(
+            ready["mode"] == phase
+            and ready["global_batch"] == 4
+            and step == (raw["recovered_step"] if i else 0)
+            and ready["cursor"]
+            == (
+                committed[step - 1]["cursor"]
+                if step and step <= len(committed)
+                else {"epoch": 0, "position": 0}
+            )
+            and [e["step"] for e in batch] == list(range(step + 1, step + len(batch) + 1))
+            and all(e["world"] == ready["world"] for e in batch),
+            name,
+        )
+        if interrupted and i == 0:
+            observed = raw["observed_step_at_loss"]
+            require(
+                0 < observed <= len(batch)
+                and batch[observed - 1]["durable_step"] == raw["durable_step_at_loss"],
+                name,
+            )
+        committed[step:] = batch
+    final = events[-1]
+    require(
+        final["event"] == "done"
+        and final["step"] == len(committed) == last
+        and final["samples"] == len(batch) * 4
+        and final["tokens"] == sum(e["tokens"] for e in batch)
+        and [e["step"] for e in committed] == list(range(1, last + 1))
+        and all(
+            e["cursor"] == {"epoch": j // 8, "position": (j % 8 + 1) * 4}
+            and math.isfinite(e["loss"])
+            and math.isfinite(e["grad_norm"])
+            for j, e in enumerate(committed)
+        ),
+        name,
+    )
+    if phase == "grpo":
+        limit = 32 if raw["loss_phase"] == "sft" else 128
+        require(
+            all(e["sequence_count"] == 32 and 32 <= e["tokens"] <= limit for e in committed)
+            and raw["grpo_nonzero_reports"] == sum(e["grad_norm"] > 0 for e in committed)
+            and raw["grpo_total_reports"] == len(committed),
+            name,
+        )
+    else:
+        require(all(e["tokens"] == 8 for e in committed), name)
+
+
 def release_drills():
     """Interrupted jobs running the packaged worker in isolated Linux guests."""
+    check_linux_x64()
     receipts = []
     for label, strategy, phase, initial, recovered in (
         ("retention", "fsdp", "grpo", 2, 1),
@@ -893,6 +1020,9 @@ def release_drills():
     ):
         name = "rc2/linux-" + label
         raw = read(name)
+        check_lab_build(raw, name)
+        for mode in ("sft", "grpo"):
+            check_drill_trajectory(raw, mode, name)
         events = raw[phase]["events"]
         ready = [e for e in events if e["event"] == "ready"]
         require(
@@ -934,6 +1064,63 @@ def release_drills():
     return receipts
 
 
+def shard_control(*, budgeted=False):
+    name = "rc2/budgeted" if budgeted else "rc2/sharded"
+    raw = read(name)
+    summary = paired_switch(
+        raw,
+        name=name,
+        mode="grpo",
+        switch="retain_rollout_weights",
+        pairs=4,
+        hosts=1,
+        warmup=2,
+        steps=6,
+    )
+    runs = raw["runs"]
+    all_runs = runs["hematrain"] + runs["standard"]
+    reference = read("rc2/sharded")
+    require(
+        raw["environment"] == reference["environment"]
+        and all(
+            r["tokens"] == 198
+            and r["completions"] == 96
+            and r["action_sha256"] == reference["runs"]["standard"][0]["action_sha256"]
+            for r in all_runs
+        ),
+        name,
+    )
+    if budgeted:
+        plan = runs["hematrain"][0]
+        retained = plan["retained_weight_bytes"]
+        kept, total = plan["retained_units"], plan["sharded_units"]
+        times = launch_ratios(runs)
+        require(
+            0 < retained <= (256 << 20)
+            and 0 < kept < total
+            and all(
+                r["prefix_sharing"] is True and r["seconds"] < r["launch_seconds"] < math.inf
+                for r in all_runs
+            )
+            and all(
+                r["retain_rollout_weights"] is True
+                and r["rollout_weight_budget_mib"] == 256
+                and r["retained_units"] == kept
+                and r["sharded_units"] == total
+                and r["retained_weight_bytes"] == retained
+                for r in runs["hematrain"]
+            )
+            and all(
+                r["retain_rollout_weights"] is False and r.get("rollout_weight_budget_mib", 0) == 0
+                for r in runs["standard"]
+            )
+            and raw["launch_ratio"] == median(times),
+            name,
+        )
+        summary.update(retained=retained, kept=kept, total=total, launch=median(times))
+    return summary
+
+
 def rollout_control(kind):
     name = "rc2/" + kind
     raw = read(name)
@@ -964,15 +1151,56 @@ def release_guests():
     """Check the separate-kernel run, counting replayed GRPO batches only once."""
     name = "rc2/vm-loss"
     raw = read(name)
+    check_lab_build(raw, name)
+    return check_guest_run(raw)
+
+
+def check_guest_run(raw):
+    from .crossover import check_peer_digests
+
+    name = "rc2/vm-loss"
     sft, policy, outage = raw["sft"], raw["grpo"], raw["outage"]
+    ids = raw["boot_digests"]
+    check_peer_digests(ids)
+    expected_files = {
+        **{"/opt/ht/model/" + k: v for k, v in DIGESTS.items()},
+        "/opt/ht/sft/train.jsonl": BANK_TRAIN_HASH,
+        "/opt/ht/grpo/train.jsonl": BANK_RL_HASH,
+        "/usr/local/bin/hematrain": raw["launcher_sha256"],
+    }
+    require(
+        raw["split_sha256"] == [BANK_TRAIN_HASH, BANK_RL_HASH, BANK_TEST_HASH]
+        and raw["outage_boots"] == [[ids[0]], [ids[1], ids[1]]]
+        and [w["inputs"] for w in raw["scale_witness"]] == [expected_files] * 2
+        and [w["boot"] for w in raw["scale_witness"]] == ids,
+        name,
+    )
+    # Reconstruct the base identity from the six checked snapshot digests.
+    expected_base = hashlib.sha256(
+        b"".join(k.encode() + b"\0" + bytes.fromhex(v) for k, v in sorted(DIGESTS.items()))
+    ).hexdigest()
+    for label, ready, done, step in (
+        ("shared", sft["ready"], sft["done"], 144),
+        ("policy", policy[0], policy[-1], 16),
+    ):
+        assessment = raw["assessment"][label]
+        marker = assessment["manifest"]
+        require(
+            done["adapter"] == f"/mnt/ht/{label}/adapter-{step:012d}"
+            and marker["base_id"] == expected_base
+            and marker["step"] == step
+            and marker["run_fingerprint"] == ready["fingerprint"]
+            and marker["files"]["adapter_model.safetensors"]["sha256"] == assessment["adapter_sha256"]
+            and assessment["evaluation"]["checked_generations"] == 160,
+            name,
+        )
+
     first, next_worker = [event for event in policy if event["event"] == "ready"]
     start, restored = outage["after_step"], outage["restored"]
     require(
         (raw["snapshot"], raw["revision"], raw["seed"]) == (MODEL, REVISION, 42)
         and raw["runtime"]["hematrain"] == "0.1.0rc2"
         and raw["runtime"]["arch"] == "aarch64"
-        and raw["worker_sha256"]
-        == read("rc2/linux-x64.json")["hematrain-0.1.0rc2-py3-none-any.whl_sha256"]
         and sft["done"]["step"] == 144
         and sft["done"]["samples"] == 576
         and sft["reopened"]["resumed"]
@@ -1109,14 +1337,8 @@ def current_release():
         "branch": long_prompt(),
         "long": rollout_control("long"),
         "sums": rollout_control("sums"),
-        "sharded": paired_switch(
-            read("rc2/sharded"),
-            name="rc2/sharded",
-            mode="grpo",
-            switch="retain_rollout_weights",
-            pairs=4,
-            hosts=1,
-        ),
+        "sharded": shard_control(),
+        "budgeted": shard_control(budgeted=True),
         "prefix": linux_prefix(),
         "codecs": {
             codec: network(f"rc2/linux-{codec}", limited=True, pretrained=True, candidate=codec)

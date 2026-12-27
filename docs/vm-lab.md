@@ -76,16 +76,35 @@ The crossover holds two independent learners in each process. They alternate ord
 
 ### Interrupt GRPO
 
+Save the two crossover reports as `vm-crossover-4.json` and `vm-crossover-8.json` under the controller's `runs/rc2-vm`. Before the interruption, install one further wrapper, `/opt/ht/launch-loss`, mode 0700. Use the wrapper above with the log path changed from `"$0.boots"` to `/mnt/ht/launch-loss-hta.boots` on the writer and `/mnt/ht/launch-loss-htb.boots` on the survivor. The shared logs outlive the first guest. The [collector](../benchmarks/guest.py) expects pinned SSH aliases `hta` and `htb`. Both guests must have the Linux launcher installed as `/usr/local/bin/hematrain`. Keep the Python environment at `/opt/ht/py`.
+
 ```sh
-bin/hematrain run runs/rc2-vm/shared.json
-bin/hematrain run runs/rc2-vm/shared.json
-bin/hematrain qualify runs/rc2-vm/policy.json
-bin/hematrain run runs/rc2-vm/policy.json
+set -eo pipefail
+lab=runs/rc2-vm
+python -m benchmarks.guest --lab "$lab" witness
+bin/hematrain run "$lab/shared.json" > "$lab/sft.jsonl"
+bin/hematrain run "$lab/shared.json" > "$lab/sft-reopen.jsonl"
+bin/hematrain qualify "$lab/policy.json"
+HEMATRAIN_REMOTE_PYTHON=/opt/ht/launch-loss bin/hematrain run "$lab/policy.json" \
+  | python -m benchmarks.guest --lab "$lab" capture
+bin/hematrain run "$lab/reopen.json" > "$lab/reopened.jsonl"
 ```
 
-The second SFT launch must reopen step 144. After GRPO step six with at least step four durable, cut power to **the disposable first guest only**. Time the interval until the next `ready` event. The second guest must resume at or beyond the last observed durable checkpoint. Verify its data cursor and finish the entire 16-batch run. Reopen the final export with `bin/hematrain run runs/rc2-vm/reopen.json`. The completed job covers two epochs of 32 prompts, each with four responses. Sum valid actions only over committed batches. Replayed batches replace earlier attempts. The final `done` event counts only the successful attempt's tokens and samples.
+The second SFT launch must reopen step 144. After GRPO step six with at least step four durable, cut power to **the disposable first guest only**. Time the interval until the next `ready` event. The second guest must resume at or beyond the last observed durable checkpoint. Verify its data cursor and finish the entire 16-batch run. The last command reopens the final export. The completed job covers two epochs of 32 prompts, each with four responses. Sum valid actions only over committed batches. Replayed batches replace earlier attempts. The final `done` event counts only the successful attempt's tokens and samples.
 
-Copy both verified exports to the controller. Score them independently with `benchmarks.pretrained.evaluate(snapshot, export, held_out=public_splits(data)[2])`, using the original pinned snapshot and BANKING77 paths. Report the full answer including EOS and mean target NLL. This checks that the recovered weights can be used. It does not compare the changed layout to an uninterrupted sampling trajectory.
+The `capture` command prints a request on standard error. It has no power controls. The timer includes the operator delay between the request and the actual power cut. The measured run used the same `capture` function with a callback that stopped just the disposable writer guest in the lab's dedicated virtual machine namespace. It recorded the step stream and outage interval in `loss.jsonl` and `failure.json`.
+
+After recovery, set `image` to the original guest disk image. Describe the actual setup in the two text fields. From the controller run
+
+```sh
+python -m benchmarks.guest --lab "$lab" grade \
+  --image "$image" --wheel dist/hematrain-0.1.0rc2-py3-none-any.whl \
+  --binary bin/hematrain-linux-arm64 --model models/SmolLM2-135M-Instruct \
+  --banking77 data/banking77 --topology "Two ARM64 guests on one host, two vCPUs each" \
+  --storage "NFS 4.2 with root squash on the survivor"
+```
+
+The collector reads the two adapters over SSH into temporary storage, verifies their manifests against the training fingerprints and base model, and grades the held-out set with stock Transformers and PEFT in batches of 16. The `vm-loss.json` record binds the per-query results to the export hashes and includes the input and boot checks. The evaluation tests usability of the recovered policy. Changing rank count prevents a direct comparison with the sampled trajectory of an uninterrupted run.
 
 ## RC1 archive
 
