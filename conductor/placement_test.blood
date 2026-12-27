@@ -45,22 +45,54 @@ test "skip inexact intermediate world and respect minimum" {
 }
 
 test "exhaustive membership and batch conservation" {
+    let c = sample()
     for bits in 0..16 {
-        let c = sample()
         let lost = Vec.new<str>()
+        let live = Vec.new<Node>()
         for i in 0..4 {
-            if (bits >> i) & 1 == 1 { lost.push(c.nodes[i].host.clone()) }
-        }
-        for batch in 1..97 {
-            c.global_batch = batch
-            if place(c, lost, 0) is .Some(p) {
-                assert p.world * p.micro_batch * p.accumulate == batch
-                assert p.world == p.nodes.len() * c.workers
-                assert p.nodes.len() >= c.min_nodes
-                assert p.nodes.len() <= c.target_nodes
-                for node in p.nodes { assert !lost.contains(node.host) }
+            if (bits >> i) & 1 == 1 {
+                lost.push(c.nodes[i].host.clone())
             } else {
-                assert batch % 12 != 0 || lost.len() == 4
+                live.push(c.nodes[i].clone())
+            }
+        }
+        for target in 1..5 {
+            c.target_nodes = target
+            for minimum in 1..target + 1 {
+                c.min_nodes = minimum
+                for workers in 1..4 {
+                    c.workers = workers
+                    for micro in 1..4 {
+                        c.micro_batch = micro
+                        let width = workers * micro
+                        for batch in 1..97 {
+                            c.global_batch = batch
+                            // Find the largest admissible count independently,
+                            // scanning upward and never relaxing the initial job.
+                            let expected = 0u64
+                            if batch % (target * width) == 0 {
+                                for count in minimum..target + 1 {
+                                    if count <= live.len() && batch % (count * width) == 0 {
+                                        expected = count
+                                    }
+                                }
+                            }
+                            if place(c, lost, 1) is .Some(p) {
+                                assert expected > 0
+                                assert p.nodes.len() == expected
+                                assert p.world == expected * workers
+                                assert p.micro_batch == micro
+                                assert p.global_batch == batch
+                                assert p.world * p.micro_batch * p.accumulate == batch
+                                assert p.master == live[0].address
+                                assert p.port == c.port + 1
+                                for i in 0..expected { assert p.nodes[i].host == live[i].host }
+                            } else {
+                                assert expected == 0
+                            }
+                        }
+                    }
+                }
             }
         }
     }

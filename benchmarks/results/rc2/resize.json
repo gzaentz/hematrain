@@ -1,0 +1,268 @@
+{
+  "passed": true,
+  "device": "cpu",
+  "global_batch": 4,
+  "micro_batch_per_rank": {
+    "single": 2,
+    "ddp2": 1,
+    "fsdp2": 1,
+    "hsdp4": 1
+  },
+  "steps": 6,
+  "adapter_atol": 2e-06,
+  "adapter_rtol": 0.0002,
+  "loss_atol": 3e-05,
+  "snapshot": "local sharded HF Llama",
+  "placements": {
+    "single": [
+      {
+        "world": 1,
+        "resumed_from": 0,
+        "through_step": 6,
+        "accumulate": 2
+      }
+    ],
+    "ddp2": [
+      {
+        "world": 2,
+        "resumed_from": 0,
+        "through_step": 2,
+        "accumulate": 2
+      },
+      {
+        "world": 1,
+        "resumed_from": 2,
+        "through_step": 4,
+        "accumulate": 4
+      },
+      {
+        "world": 2,
+        "resumed_from": 4,
+        "through_step": 6,
+        "accumulate": 2
+      }
+    ],
+    "fsdp2": [
+      {
+        "world": 2,
+        "resumed_from": 0,
+        "through_step": 2,
+        "accumulate": 2
+      },
+      {
+        "world": 1,
+        "resumed_from": 2,
+        "through_step": 4,
+        "accumulate": 4
+      },
+      {
+        "world": 2,
+        "resumed_from": 4,
+        "through_step": 6,
+        "accumulate": 2
+      }
+    ],
+    "hsdp4": [
+      {
+        "world": 4,
+        "resumed_from": 0,
+        "through_step": 2,
+        "accumulate": 1
+      },
+      {
+        "world": 2,
+        "resumed_from": 2,
+        "through_step": 4,
+        "accumulate": 2
+      },
+      {
+        "world": 4,
+        "resumed_from": 4,
+        "through_step": 6,
+        "accumulate": 1
+      }
+    ]
+  },
+  "comparisons": {
+    "ddp2": {
+      "passed": true,
+      "steps": [
+        {
+          "step": 1,
+          "passed": true,
+          "max_adapter_abs_diff": 1.1431984603404999e-07,
+          "loss_abs_diff": 4.76837158203125e-07,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.64061164855957,
+          "candidate_loss": 4.640611171722412
+        },
+        {
+          "step": 2,
+          "passed": true,
+          "max_adapter_abs_diff": 1.1431984603404999e-07,
+          "loss_abs_diff": 4.76837158203125e-07,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.618759632110596,
+          "candidate_loss": 4.6187591552734375
+        },
+        {
+          "step": 3,
+          "passed": true,
+          "max_adapter_abs_diff": 1.1455267667770386e-07,
+          "loss_abs_diff": 4.76837158203125e-07,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.589878559112549,
+          "candidate_loss": 4.589879035949707
+        },
+        {
+          "step": 4,
+          "passed": true,
+          "max_adapter_abs_diff": 3.2782554626464844e-07,
+          "loss_abs_diff": 0.0,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.54179573059082,
+          "candidate_loss": 4.54179573059082
+        },
+        {
+          "step": 5,
+          "passed": true,
+          "max_adapter_abs_diff": 3.2782554626464844e-07,
+          "loss_abs_diff": 0.0,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.491146087646484,
+          "candidate_loss": 4.491146087646484
+        },
+        {
+          "step": 6,
+          "passed": true,
+          "max_adapter_abs_diff": 3.2782554626464844e-07,
+          "loss_abs_diff": 0.0,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.451564788818359,
+          "candidate_loss": 4.451564788818359
+        }
+      ],
+      "adapter_tensors": 8
+    },
+    "fsdp2": {
+      "passed": true,
+      "steps": [
+        {
+          "step": 1,
+          "passed": true,
+          "max_adapter_abs_diff": 1.1431984603404999e-07,
+          "loss_abs_diff": 4.76837158203125e-07,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.64061164855957,
+          "candidate_loss": 4.640611171722412
+        },
+        {
+          "step": 2,
+          "passed": true,
+          "max_adapter_abs_diff": 1.1431984603404999e-07,
+          "loss_abs_diff": 4.76837158203125e-07,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.618759632110596,
+          "candidate_loss": 4.6187591552734375
+        },
+        {
+          "step": 3,
+          "passed": true,
+          "max_adapter_abs_diff": 1.1455267667770386e-07,
+          "loss_abs_diff": 4.76837158203125e-07,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.589878559112549,
+          "candidate_loss": 4.589879035949707
+        },
+        {
+          "step": 4,
+          "passed": true,
+          "max_adapter_abs_diff": 3.2782554626464844e-07,
+          "loss_abs_diff": 0.0,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.54179573059082,
+          "candidate_loss": 4.54179573059082
+        },
+        {
+          "step": 5,
+          "passed": true,
+          "max_adapter_abs_diff": 3.2782554626464844e-07,
+          "loss_abs_diff": 0.0,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.491146087646484,
+          "candidate_loss": 4.491146087646484
+        },
+        {
+          "step": 6,
+          "passed": true,
+          "max_adapter_abs_diff": 3.2782554626464844e-07,
+          "loss_abs_diff": 0.0,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.451564788818359,
+          "candidate_loss": 4.451564788818359
+        }
+      ],
+      "adapter_tensors": 8
+    },
+    "hsdp4": {
+      "passed": true,
+      "steps": [
+        {
+          "step": 1,
+          "passed": true,
+          "max_adapter_abs_diff": 1.2665987014770508e-07,
+          "loss_abs_diff": 4.76837158203125e-07,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.64061164855957,
+          "candidate_loss": 4.640611171722412
+        },
+        {
+          "step": 2,
+          "passed": true,
+          "max_adapter_abs_diff": 1.2665987014770508e-07,
+          "loss_abs_diff": 4.76837158203125e-07,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.618759632110596,
+          "candidate_loss": 4.6187591552734375
+        },
+        {
+          "step": 3,
+          "passed": true,
+          "max_adapter_abs_diff": 1.2759119272232056e-07,
+          "loss_abs_diff": 0.0,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.589878559112549,
+          "candidate_loss": 4.589878559112549
+        },
+        {
+          "step": 4,
+          "passed": true,
+          "max_adapter_abs_diff": 3.5762786865234375e-07,
+          "loss_abs_diff": 0.0,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.54179573059082,
+          "candidate_loss": 4.54179573059082
+        },
+        {
+          "step": 5,
+          "passed": true,
+          "max_adapter_abs_diff": 3.725290298461914e-07,
+          "loss_abs_diff": 0.0,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.491146087646484,
+          "candidate_loss": 4.491146087646484
+        },
+        {
+          "step": 6,
+          "passed": true,
+          "max_adapter_abs_diff": 3.725290298461914e-07,
+          "loss_abs_diff": 0.0,
+          "same_tokens_and_cursor": true,
+          "reference_loss": 4.451564788818359,
+          "candidate_loss": 4.451564788818359
+        }
+      ],
+      "adapter_tensors": 8
+    }
+  }
+}

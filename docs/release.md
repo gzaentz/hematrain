@@ -41,11 +41,13 @@ network_trial() {
   python -m tools.network_lab --context "$LAB" --binary "$BINARY" \
     --wheel dist/hematrain-0.1.0rc2-py3-none-any.whl "$@"
 }
-network_trial --kill-controller --qualify --grpo --async-checkpoint --report runs/linux-controller.json
+network_trial --kill-controller --qualify --grpo --async-checkpoint --prefix-sharing \
+  --report runs/linux-controller.json
 network_trial --strategy fsdp --grpo --async-checkpoint --report runs/linux-wheel.json
 network_trial --strategy fsdp --grpo --async-checkpoint --loss-phase grpo \
   --prefix-sharing --retain-rollout-weights --report runs/linux-retention.json
-network_trial --workers 2 --strategy hsdp --spare --qualify --grpo --report runs/linux-hsdp.json
+network_trial --workers 2 --strategy hsdp --spare --qualify --grpo --async-checkpoint \
+  --loss-phase grpo --prefix-sharing --retain-rollout-weights --report runs/linux-hybrid.json
 network_trial --workers 2 --strategy diloco --spare --qualify --grpo \
   --loss-phase grpo --async-checkpoint --report runs/linux-diloco.json
 network_trial --compare 3 --compare-only --report runs/linux-direct.json

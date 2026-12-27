@@ -66,6 +66,10 @@ A restart experiment with Torch 2.16.0 and uneven trainable tensors showed that 
 
 [FSDP2](https://docs.pytorch.org/docs/main/distributed.fsdp.fully_shard.html) permits changing resharding after forward. A rollout can keep weights gathered through all decode steps when memory permits. The training loop restores sharding on all wrapped units before any reference adapter switch or backward. A failed FSDP iteration is reset before cleanup. Test an exception inside a wrapped unit and check actual all-gather calls as well as sampled tokens, log probabilities and the next backward. Device memory and the opportunity to overlap communication are hardware dependent.
 
+### Qwen3 control
+
+On 27 December 2026 we selected [Qwen3-0.6B at c1899de](https://huggingface.co/Qwen/Qwen3-0.6B/tree/c1899de289a04d12100db370d81485cdf75e47ca) for a second model family. Its [model card](https://huggingface.co/Qwen/Qwen3-0.6B) documents disabling thinking through the chat template. The [control](../benchmarks/format_shift.py) puts the same instruction before or after the ticket, asks for a compact JSON response and grades the full token sequence through EOS. A shared instruction changes the amount of computation a prefix tree can reuse. Moving it may change the underlying prediction. Both timing comparisons therefore pair the same prompt order with sharing on and off.
+
 ### What a speed claim has to cover
 
 Checked 27 December 2026. The [MLPerf Training v6.1 post-training overview](https://mlcommons.org/2026/09/mlperf-training-llm-post-training/) and [reference implementation](https://github.com/mlcommons/training/tree/master/llm_post_training) evaluate a large model on software tasks. The reference targets held-out pass@4, separates generation from training and sends updated weights to the generation pool after each training step. Its time includes work a short single-turn classifier never does. The [MLCommons LoRA article](https://mlcommons.org/2024/06/lora-fine-tuning-mlperf-training-v4-0/) also describes a specific model, dataset and quality requirement. None of these external results belong in the same speed table as HemaTrain.

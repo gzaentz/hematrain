@@ -208,6 +208,42 @@ def test_invalid_synchronized_windows():
             Train.parse(job | overrides)
 
 
+def test_crossover_has_an_explicit_private_rendezvous_or_uses_local_spawn():
+    from benchmarks.crossover import peer_plan
+
+    assert peer_plan(None, None, None) is None
+    peers = ["10.1.2.3", "10.2.3.4"]
+    assert peer_plan(peers, 1, 12345) == {
+        "nodes": [{"address": ip} for ip in peers],
+        "workers": 1,
+        "world": 2,
+        "port": 12345,
+    }
+    for invalid in (
+        (None, 0, 12345),
+        (peers, None, 12345),
+        (peers, 1, None),
+        (peers, 1, 22),
+        (peers, 0, 65536),
+        (peers, 2, 12345),
+        ([peers[0]] * 2, 0, 12345),
+        (["127.0.0.1", peers[1]], 0, 12345),
+        ([peers[0], "192.0.2.3"], 1, 12345),
+        ([peers[0], "workstation"], 1, 12345),
+    ):
+        with pytest.raises(ValueError):
+            peer_plan(*invalid)
+
+
+def test_peer_ranks_on_one_kernel_are_not_two_hosts():
+    from benchmarks.crossover import check_peer_digests
+
+    check_peer_digests(["0" * 64, "a" * 64])
+    for invalid in ([], ["a" * 64] * 2, ["b" * 63, "a" * 64], ["?" * 64, "b" * 64]):
+        with pytest.raises(ValueError, match="boot IDs"):
+            check_peer_digests(invalid)
+
+
 def test_interleaving_excludes_warmup_and_uses_all_timed_steps():
     from benchmarks.crossover import summarize
 

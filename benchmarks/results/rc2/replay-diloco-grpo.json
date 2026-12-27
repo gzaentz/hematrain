@@ -1,0 +1,34 @@
+{
+  "mode": "grpo",
+  "strategy": "diloco",
+  "gradient_compression": "none",
+  "prefix_sharing": false,
+  "retain_rollout_weights": false,
+  "max_new_tokens": 1,
+  "micro_batch": 1,
+  "world": 2,
+  "replica_workers": 1,
+  "signal": "SIGKILL",
+  "after_step": 6,
+  "async_checkpoint": true,
+  "resumed_step": 4,
+  "restart_seconds": 22.1282,
+  "final_step": 12,
+  "adapter_tensors": 10,
+  "losses": [
+    -0.038120582699775696,
+    -0.004164273570495425,
+    -0.01958742132410407,
+    -0.008689210284501314,
+    -0.005677408480551094,
+    -0.014635460451245308
+  ],
+  "exact_match": [
+    "adapter",
+    "optimizer",
+    "rng",
+    "data_cursor",
+    "export",
+    "losses"
+  ]
+}

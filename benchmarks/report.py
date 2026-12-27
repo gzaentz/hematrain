@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import itertools
 import json
 import math
@@ -11,6 +12,7 @@ from statistics import median
 
 from . import banking
 from .compare import ATOL, RTOL, paired_rates, validate_pair
+from .fleet import launch_ratios
 from .pretrained import MODEL, REVISION
 from .rollout import GENERATIONS, LENGTH, MAX_LOG_GAP, MAX_TV, MODES
 
@@ -569,8 +571,8 @@ def recovery():
     }
 
 
-def parity():
-    proof = read("parity")
+def parity(prefix=""):
+    proof = read(prefix + "parity")
     require(proof["passed"] and set(proof["comparisons"]) == {"ddp2", "fsdp2", "hsdp4"}, "parity")
     values = {}
     for kind, group in proof["comparisons"].items():
@@ -580,10 +582,10 @@ def parity():
         )
         values[kind] = max(s["max_adapter_abs_diff"] for s in steps)
     for name in ("diloco-parity", "grpo-diloco-parity"):
-        proof = read(name)
+        proof = read(prefix + name)
         require(proof["passed"] and [x["step"] for x in proof["checkpoints"]] == [2, 4, 6], name)
         values[name] = max(s["max_adapter_abs_diff"] for s in proof["checkpoints"])
-    proof = read("resize")
+    proof = read(prefix + "resize")
     require(proof["passed"], "resize")
     for name, starting in (("ddp2", 2), ("fsdp2", 2), ("hsdp4", 4)):
         layout = proof["placements"][name]
@@ -668,6 +670,9 @@ def paired_switch(
         validate_pair(a, b, i, baseline="standard")
         for world, r in ((2, a), (1, b)):
             checked_window(r, name, policy=mode == "grpo", warmup=warmup, steps=steps)
+            if scaling or name == "rc2/linux-prefix":
+                expect = name.endswith("-shared") if scaling else world == 2
+                require(r["prefix_sharing"] is expect and r["retain_rollout_weights"] is False, name)
             if scaling:
                 require(
                     r["world"] == world
@@ -693,19 +698,22 @@ def paired_switch(
         "rss": [median(r["peak_rss_bytes"] for r in runs[arm]) for arm in ("hematrain", "standard")],
         **matched,
     }
-    if scaling:
-        wall = median(
-            b["launch_seconds"] / a["launch_seconds"]
-            for a, b in zip(runs["hematrain"], runs["standard"], strict=True)
+    if scaling or name == "rc2/linux-prefix":
+        times = launch_ratios(runs)
+        require(
+            entry["launch_ratio"] == median(times)
+            and all(r["seconds"] < r["launch_seconds"] < math.inf for arm in runs.values() for r in arm),
+            name,
         )
+        result.update(launch_ratio=median(times), wall_ratios=times)
+    if scaling:
         require(
             entry["prefix_sharing"] == name.endswith("-shared")
             and entry["reference_hosts"] == 1
-            and entry["launch_ratio"] == wall
             and entry["parallel_efficiency"] == matched["median"] / 2,
             name,
         )
-        result.update(launch_ratio=wall, parallel_efficiency=entry["parallel_efficiency"])
+        result["parallel_efficiency"] = entry["parallel_efficiency"]
     return result
 
 
@@ -726,8 +734,9 @@ def linux_prefix():
     return {mode: paired_switch(entry[mode], mode=mode, name=name) for mode in ("sft", "grpo")}
 
 
-def crossover(batch, reference="torch"):
-    name = f"rc2/{'sharing' if reference == 'standard' else 'crossover'}-{batch}"
+def crossover(batch, reference="torch", *, guests=False):
+    prefix = "vm-" if guests else ""
+    name = f"rc2/{prefix}{'sharing' if reference == 'standard' else 'crossover'}-{batch}"
     raw = read(name)
     env = raw["environment"]
     require(
@@ -761,7 +770,29 @@ def crossover(batch, reference="torch"):
     require(pairs == raw["paired"], name)
     sizes = raw["positions"]
     require(0 < sizes["shared"] < sizes["rows"] and 0 < sizes["packed_batches"] <= 320 // batch, name)
-    return dict(file=name, **sizes, **pairs)
+    result = dict(file=name, **sizes, **pairs)
+    if guests:
+        from .crossover import check_peer_digests
+
+        check_peer_digests(env["boot_digests"])
+        checks = raw["adapter_checks"]
+        require(
+            env["hosts"] == 2
+            and env["boot_digests"] == read("rc2/vm-loss")["boot_digests"]
+            and env["backend"] == "gloo"
+            and env["platform"].startswith("Linux-")
+            and len(checks) == 6
+            and all(
+                c["elements"] == 460800
+                and 0 <= c["relative_l2"] <= 1e-3
+                and 0 <= c["max_abs"] < math.inf
+                for c in checks
+            )
+            and sizes == read(f"rc2/crossover-{batch}")["positions"],
+            name,
+        )
+        result["max_relative_l2"] = max(c["relative_l2"] for c in checks)
+    return result
 
 
 def long_prompt():
@@ -903,6 +934,161 @@ def release_drills():
     return receipts
 
 
+def rollout_control(kind):
+    name = "rc2/" + kind
+    raw = read(name)
+    summary = paired_switch(
+        raw,
+        name=name,
+        mode="grpo",
+        pairs=4,
+        hosts=1,
+        warmup=1,
+        steps=3,
+    )
+    measured = [trial for runs in raw["runs"].values() for trial in runs]
+    tokens = 96 if kind == "long" else 1840
+    require(
+        len({r["action_sha256"] for r in measured}) == 1
+        and all(r["tokens"] == tokens and r["completions"] == 48 for r in measured),
+        name,
+    )
+    if kind == "sums":
+        require(
+            all(sum(4 * (1 - r[2]) for r in trial["rollout_trace"][1:]) == 9 for trial in measured), name
+        )
+    return {**summary, "tokens": tokens}
+
+
+def release_guests():
+    """Check the separate-kernel run, counting replayed GRPO batches only once."""
+    name = "rc2/vm-loss"
+    raw = read(name)
+    sft, policy, outage = raw["sft"], raw["grpo"], raw["outage"]
+    first, next_worker = [event for event in policy if event["event"] == "ready"]
+    start, restored = outage["after_step"], outage["restored"]
+    require(
+        (raw["snapshot"], raw["revision"], raw["seed"]) == (MODEL, REVISION, 42)
+        and raw["runtime"]["hematrain"] == "0.1.0rc2"
+        and raw["runtime"]["arch"] == "aarch64"
+        and raw["worker_sha256"]
+        == read("rc2/linux-x64.json")["hematrain-0.1.0rc2-py3-none-any.whl_sha256"]
+        and sft["done"]["step"] == 144
+        and sft["done"]["samples"] == 576
+        and sft["reopened"]["resumed"]
+        and sft["reopened"]["adapter"] == sft["done"]["adapter"]
+        and first["fingerprint"] == next_worker["fingerprint"] == raw["reopened"][0]["fingerprint"]
+        and 4 <= outage["durable"] <= start < 16
+        and outage["durable"] <= restored < 16
+        and 0 < outage["seconds_to_ready"] < outage["elapsed_seconds"]
+        and policy[-1] == outage["done"]
+        and policy[-1]["resumed_from"] == restored
+        and policy[-1]["samples"] == (16 - restored) * 4
+        and policy[-1]["step"] == 16
+        and raw["reopened"][-1]["resumed"]
+        and raw["reopened"][-1]["step"] == 16
+        and raw["reopened"][-1]["adapter"] == policy[-1]["adapter"],
+        name,
+    )
+    for event, phase, world, step in (
+        (sft["ready"], "sft", 2, 0),
+        (first, "grpo", 2, 0),
+        (next_worker, "grpo", 1, restored),
+        (raw["reopened"][0], "grpo", 1, 16),
+    ):
+        require(
+            (event["mode"], event["world"], event["step"]) == (phase, world, step)
+            and event["strategy"] == "ddp"
+            and event["global_batch"] == 4
+            and event["device"] == "cpu"
+            and event["backend"] == "gloo"
+            and event["runtime"] == "0.1.0rc2"
+            and event["indexer"] == "blood"
+            and event["prefix_sharing"]
+            and event["gradient_compression"] == "none",
+            name,
+        )
+
+    def cursor(i):
+        return {"epoch": (i - 1) // 8, "position": 4 * ((i - 1) % 8 + 1)}
+
+    before, after = ([r for r in policy if r["event"] == "step" and r["world"] == n] for n in (2, 1))
+    committed = before[:restored] + after
+    require(
+        next_worker["cursor"] == cursor(restored)
+        and before[start - 1]["durable_step"] == outage["durable"]
+        and [r["step"] for r in committed] == list(range(1, 17))
+        and [r["step"] for r in after] == list(range(restored + 1, 17))
+        and sum(r["tokens"] for r in after) == policy[-1]["tokens"]
+        and any(r["grad_norm"] > 0 for r in after)
+        and all(
+            r["cursor"] == cursor(r["step"])
+            and r["sequence_count"] == 16
+            and r["tokens"] >= 16
+            and math.isfinite(r["loss"])
+            for r in committed
+        )
+        and sum(r["sequence_count"] for r in committed) == raw["committed_completions"] == 256
+        and sum(r["tokens"] for r in committed) == raw["committed_tokens"],
+        name,
+    )
+    scores = [
+        check_scores(raw["assessment"][k]["evaluation"], 160, name)[0] for k in ("shared", "policy")
+    ]
+    return {
+        "scores": scores,
+        "completions": raw["committed_completions"],
+        "tokens": raw["committed_tokens"],
+        "after": start,
+        "restored": restored,
+        "seconds": outage["seconds_to_ready"],
+        "file": name,
+    }
+
+
+def scaling():
+    from .crossover import check_peer_digests
+
+    guests = read("rc2/vm-loss")
+    boots = guests["boot_digests"]
+    check_peer_digests(boots)
+    result = {}
+    for layout in ("plain", "shared"):
+        name = f"rc2/scale-{layout}"
+        trial = read(name)
+        digest = hashlib.sha256((RESULTS / (name + ".json")).read_bytes()).hexdigest()
+        # One probe on both guests, six two-rank jobs and six one-rank jobs on guest A.
+        for witness, boot, count in zip(guests["scale_witness"], boots, (13, 7), strict=True):
+            require(
+                witness["boot"] == boot
+                and witness["kernel"].startswith("Linux ")
+                and witness["runs"][layout] == dict(id=trial["id"], launches=count, report=digest),
+                name,
+            )
+        result[layout] = paired_switch(trial, name=name, mode="sft", switch="scale_out")
+    return result
+
+
+def format_shift(layout):
+    from .format_shift import ARMS, verify
+
+    name = "rc2/qwen-" + layout
+    data = read(name)
+    verify(data, layout)
+    trial = data["trial"]
+    scored = data["grades"]
+    return {
+        "file": name,
+        "launch": trial["launch_ratio"],
+        "whole_wins": sum(t > 1 for t in launch_ratios(trial["runs"])),
+        "l2": data["relative_l2"],
+        "correct": [scored[k]["exact"] for k in ARMS],
+        "changed": sum(a != b for a, b in zip(*(scored[k]["outcomes"] for k in ARMS), strict=True)),
+        **data["positions"],
+        **trial["paired"],
+    }
+
+
 def current_release():
     from .actions import verify
 
@@ -910,21 +1096,19 @@ def current_release():
     return {
         "workflows": {size: workflow(size) for size in (1, 16)},
         "replays": release_replays(),
+        "parity": parity("rc2/"),
         "drills": release_drills(),
+        "guests": release_guests(),
+        "scaling": scaling(),
         "speed": public_throughput(rc2=True),
         "quality": banking_scores(rc2=True),
         "crossover": [crossover(batch) for batch in (4, 8)],
+        "guest_crossover": [crossover(batch, guests=True) for batch in (4, 8)],
+        "formats": {k: format_shift(k) for k in ("instruction", "query")},
         "sharing": [crossover(batch, "standard") for batch in (4, 8)],
         "branch": long_prompt(),
-        "long": paired_switch(
-            read("rc2/long"),
-            name="rc2/long",
-            mode="grpo",
-            pairs=4,
-            hosts=1,
-            warmup=1,
-            steps=3,
-        ),
+        "long": rollout_control("long"),
+        "sums": rollout_control("sums"),
         "sharded": paired_switch(
             read("rc2/sharded"),
             name="rc2/sharded",

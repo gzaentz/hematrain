@@ -1,0 +1,40 @@
+{
+  "mode": "grpo",
+  "strategy": "ddp",
+  "gradient_compression": "fp16",
+  "prefix_sharing": false,
+  "retain_rollout_weights": false,
+  "max_new_tokens": 1,
+  "micro_batch": 1,
+  "world": 2,
+  "replica_workers": 2,
+  "signal": "SIGKILL",
+  "after_step": 5,
+  "async_checkpoint": true,
+  "resumed_step": 4,
+  "restart_seconds": 39.2725,
+  "final_step": 12,
+  "adapter_tensors": 10,
+  "losses": [
+    -0.014396346174180508,
+    -0.012323759496212006,
+    -0.009461021982133389,
+    0.006308814510703087,
+    -0.01313602551817894,
+    -0.005875098519027233,
+    -0.011559762060642242,
+    -0.009434075094759464,
+    -0.030883414670825005,
+    -0.007902262732386589,
+    0.004955839365720749,
+    -0.01750732958316803
+  ],
+  "exact_match": [
+    "adapter",
+    "optimizer",
+    "rng",
+    "data_cursor",
+    "export",
+    "losses"
+  ]
+}

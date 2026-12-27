@@ -54,6 +54,19 @@ A [separate six-pair study](results/rc2/pipeline.json) starts two new workers fo
 
 The launches include worker initialization, data loading, checkpoints, export and shutdown. Totals add job preparation and both evaluations. Each seed was repeated with the release order reversed. Arm medians come from different runs, so they need not add up and can even rank the two methods differently from the median ratio. The combined launches consistently favored RC2. **The complete workflow with one-at-a-time grading had no consistent winner.** The ratio ranged from 0.96× to 1.51×.
 
+We then repeated all six pairs with [batched evaluation](results/rc2/batched.json) on both releases. The evaluator grades up to 16 queries at a time. Both arms passed the original per-query checks on all 3,840 individual grades (repeated evaluations of the same 160 questions). All 24 adapter weight hashes matched their corresponding original exports. The largest absolute difference from the scalar mean target NLL was 0.00000045.
+
+| Interval with batched evaluation | RC2 seconds | RC1 seconds | Paired ratio | Faster pairs |
+| --- | ---: | ---: | ---: | ---: |
+| SFT launch through exit | 33.97 | 33.96 | 1.23× | 4 / 6 |
+| GRPO launch through exit | 11.60 | 23.79 | 2.17× | 6 / 6 |
+| Both launches | 45.57 | 57.23 | 1.49× | 6 / 6 |
+| Including independent evaluation | 64.11 | 73.55 | 1.33× | 5 / 6 |
+
+The full run ratios ranged from 0.981× to 1.444×. One win was just 1.002×. The two grading series ran at different times on a shared machine. Differences between series cannot be attributed entirely to evaluator batching. The two training launches combined were faster for RC2 in all 12 pairs.
+
+RC1 stopped at step 17 on its first attempt at pair five in the batched series. Its loader reported a shard change. Metadata had changed, and the file contents after the stop still matched the pinned hashes. There is no time for that incomplete run in the comparison. We verified the eight completed runs for pairs one through four, staged the same two inputs once before warmup, and started pairs five and six from scratch in a fresh directory. Both releases read the same files. The RC1 code remained unchanged. RC2 [rechecks the bytes](../hematrain/data.py) on a change to file status time alone.
+
 ### Longer GRPO prompts
 
 The [full two-worker control](results/rc2/long.json) prepends eight demonstrations from the supervised training split to each of the 32 BANKING77 rollout queries. Each prompt has 383–407 tokens. After one warmup batch we time three full GRPO batches with four prompts each. Both arms use the same seed-42 SFT export, four generations per prompt, an eight-token cap, KL weight 0.02 and two optimizer updates per batch.
@@ -69,6 +82,12 @@ A [separate one-thread experiment](results/rc2/branch.json) measures policy scor
 | 1,024 | 63 | 13.453 s | 2.792 s | 4.79× | 0.0000320 |
 
 The error is the L2 norm of the difference across 460,800 trainable gradients divided by the ordinary gradient norm. Maximum log-probability difference was below 0.000021 and loss difference below 0.000001. Each width uses one sampled trajectory. A full RL job also pays to generate and reward the samples.
+
+### Longer generated replies
+
+A [second full GRPO control](results/rc2/sums.json) fixes the prompt at 46 tokens and allows 48 generated tokens per completion. It asks the unadapted 135M model to explain a small addition problem. The reference is the frozen base. The numeric reward, group normalization, reference penalty and two updates per batch all run inside the timer. This is a synthetic throughput test. The reward accepts a correct final number even if the explanation is flawed.
+
+Each timed arm produced the same 1,840 valid actions in 48 completions, or 38.33 actions per completion. The samples, masks and rewards matched by digest. Nine of 12 measured groups had reward variation and the largest loss gap was below 0.0000008. Sharing won all four pairs with a median **1.37×** ratio (1.07–1.57×). Arm medians were 94.33 and 74.60 action tokens/s. Peak worker RSS fell from 2.05 to 1.94 GB. The gain was smaller than on the long prompts with two-token replies. Neither experiment measures a production reasoning run.
 
 ### Memory versus sharded decoding speed
 
@@ -212,6 +231,63 @@ python -m benchmarks.fleet "$out/shard-study.json" --switch retain_rollout_weigh
 python -m benchmarks.fleet "$out/long-job.json" --switch prefix_sharing \
   --warmup 1 --steps 3 --repeats 4 --report "$out/long.json"
 ```
+
+For the longer replies experiment, create 32 deterministic math prompts. Use the same seed and optimizer settings with the unadapted base model as reference.
+
+```sh
+python - "$out" "$base" <<'PY'
+from pathlib import Path
+import json
+import sys
+
+out, base = map(Path, sys.argv[1:])
+math = out / "sums"
+math.mkdir()
+with (math / "train.jsonl").open("x") as items:
+    for a in range(2, 6):
+        for b in range(1, 9):
+            prompt = (
+                f"user\nA shelf had {a} books. I added {b} books. "
+                "How many books are on the shelf now? Explain the calculation "
+                "in one sentence and end with the total as a number."
+                "<|im_end|>\n<|im_start|>assistant\n"
+            )
+            print(json.dumps(dict(prompt=prompt, answer=str(a + b))), file=items)
+job = json.loads((base / "grpo.json").read_text())
+config = job["train"]
+config.pop("adapter")
+config.update(data=str(math), output=str(out / "sums-policy"), kl_reference="base",
+              temperature=1.0, max_new_tokens=48, async_checkpoint=False)
+(out / "sums-job.json").write_text(json.dumps(job, indent=2) + "\n")
+PY
+python -m benchmarks.fleet "$out/sums-job.json" --switch prefix_sharing \
+  --warmup 1 --steps 3 --repeats 4 --report "$out/sums.json"
+```
+
+### Check a second model and prompt order
+
+The [format control](format_shift.py) uses [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B/tree/c1899de289a04d12100db370d81485cdf75e47ca) with the same public data. The code verifies all seven model files and each prepared split by SHA-256. Run the two formats separately on an idle host with enough RAM for two FP32 replicas. The command leaves eight exports plus checkpoints for inspection per format. Keep the model files and public datasets outside the release.
+
+```sh
+qwen=models/Qwen3-0.6B
+HF_HUB_OFFLINE=0 python - "$qwen" <<'PY'
+from pathlib import Path
+import sys
+from benchmarks.format_shift import DIGESTS, MODEL, REVISION, digest
+from huggingface_hub import snapshot_download
+
+out = Path(sys.argv[1])
+out.mkdir()
+snapshot_download(MODEL, revision=REVISION, local_dir=out, allow_patterns=list(DIGESTS))
+assert all(digest(out / k) == v for k, v in DIGESTS.items())
+PY
+for first in instruction query; do
+  python -m benchmarks.format_shift --layout "$first" --model "$qwen" \
+    --banking77 "$data" --out "$out/qwen-$first" || exit 1
+done
+```
+
+The download needs network access. Training and grading use local files. A split mismatch, truncation, incompatible loss trace, incomplete adapter, inconsistent export hash within an arm or relative L2 error above 0.001 invalidates the result.
 
 ### Compare over the network
 

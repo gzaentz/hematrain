@@ -32,6 +32,7 @@ def events(spec):
         trainable=32,
         total=128,
         prefix_sharing=shared,
+        retain_rollout_weights=False,
         gradient_compression="none",
         workload="matched inputs",
         runtime=__version__,
@@ -69,10 +70,12 @@ def events(spec):
     return [ready, *steps[:-1], clock, steps[-1], done]
 
 
-def test_alternation_validation_and_isolated_paths():
+def test_alternation_validation_and_isolated_paths(monkeypatch):
     source = job()
     original = deepcopy(source)
     calls = []
+    times = iter((0, 10, 11, 25, 26, 56, 57, 77))
+    monkeypatch.setattr("benchmarks.fleet.perf_counter", lambda: next(times))
 
     def execute(command, spec):
         calls.append((command, spec))
@@ -80,7 +83,11 @@ def test_alternation_validation_and_isolated_paths():
 
     result = race(source, "prefix_sharing", 1, 2, 2, execute)
     assert result["paired"] == {"ratios": [2, 2], "median": 2, "wins": 2}
+    assert result["launch_ratio"] == (14 / 10 + 30 / 20) / 2
     assert result["runs"]["hematrain"][0]["seconds"] == 2.5
+    for key, arm in result["runs"].items():
+        assert all(r["prefix_sharing"] is (key == "hematrain") for r in arm)
+        assert all(r["retain_rollout_weights"] is False for r in arm)
     assert source == original
     assert [c for c, s in calls] == ["probe", "run", "run", "run", "run"]
     assert [s["train"]["prefix_sharing"] for c, s in calls[1:]] == [True, False, False, True]
@@ -97,6 +104,8 @@ def test_alternation_validation_and_isolated_paths():
         (0, "workload", "different"),
         (0, "dtype", "bfloat16"),
         (0, "world", 2),
+        (0, "prefix_sharing", True),
+        (0, "retain_rollout_weights", True),
         (0, "runtime", "mismatch"),
         (0, "backend", "nccl"),
         (1, "reward_mean", 0.4),

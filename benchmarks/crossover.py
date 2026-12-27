@@ -16,16 +16,53 @@ import tempfile
 import time
 from dataclasses import replace
 from datetime import timedelta
+from importlib.metadata import version
 from pathlib import Path
 
 from hematrain import __version__
 from hematrain.config import Train
-from hematrain.network import bind_fabric
+from hematrain.network import bind_fabric, check_address
 
 from . import banking
 from .compare import paired_rates, validate_pair, write_new
 from .pretrained import MODEL, REVISION, public_splits, read_model
 from .torch_baseline import update
+
+
+def peer_plan(peers, rank, port):
+    if peers is None and rank is None and port is None:
+        return None
+    if (
+        not peers
+        or len(peers) != 2
+        or len(set(peers)) != 2
+        or rank not in (0, 1)
+        or not port
+        or not 1024 <= port <= 65535
+    ):
+        raise ValueError("provide two distinct private addresses, a rank and a port in 1024..65535")
+    return {
+        "nodes": [{"address": check_address(ip, single=False)} for ip in peers],
+        "port": port,
+        "workers": 1,
+        "world": 2,
+    }
+
+
+def linux_boot_digest():
+    """Two interfaces can share a kernel. Compare boot IDs without logging the IDs."""
+    if platform.system() != "Linux":
+        raise ValueError("the two-host crossover requires Linux on both peers")
+    return hashlib.sha256(Path("/proc/sys/kernel/random/boot_id").read_bytes()).digest()
+
+
+def check_peer_digests(values):
+    if (
+        len(values) != 2
+        or values[0] == values[1]
+        or any(len(v) != 64 or any(c not in "0123456789abcdef" for c in v) for v in values)
+    ):
+        raise ValueError("the crossover requires two distinct Linux boot IDs")
 
 
 def summarize(rows, batch, warmup):
@@ -94,6 +131,7 @@ def run(rank, cfg, batch, repeats, reference):
         sizes[2] += int(tree is not None)
     dist.all_reduce(sizes)
     data = {arm: [] for arm in arms}
+    adapter_checks = []
     for trial in range(repeats):
         with torch.no_grad():
             for arm in arms:
@@ -116,12 +154,26 @@ def run(rank, cfg, batch, repeats, reference):
         for arm in arms:
             data[arm].append(summarize(rows[arm], batch, warmup))
         validate_pair(data["hematrain"][-1], data[reference][-1], trial + 1, baseline=reference)
+        with torch.no_grad():
+            actual, expected = (torch.cat([p.flatten() for p in params[k]]) for k in arms)
+            difference = actual - expected
+            relative = torch.linalg.vector_norm(difference) / torch.linalg.vector_norm(expected)
+            if not (relative <= 1e-3):
+                raise RuntimeError("crossover final adapters disagree")
+            adapter_checks.append(
+                dict(
+                    elements=actual.numel(),
+                    max_abs=difference.abs().max().item(),
+                    relative_l2=relative.item(),
+                )
+            )
         if rank == 0:
             print(f"Verified epoch {trial + 1} of {repeats}", flush=True)
     return {
         "runs": data,
         "paired": paired_rates(data, reference),
         "positions": dict(zip(("rows", "shared", "packed_batches"), sizes.tolist(), strict=True)),
+        "adapter_checks": adapter_checks,
     }
 
 
@@ -130,25 +182,60 @@ def worker(rank, root, args):
     import torch.distributed as dist
 
     torch.set_num_threads(1)
-    bind_fabric({"nodes": [{"address": "127.0.0.1"}]}, 0)
-    dist.init_process_group(
-        "gloo",
-        init_method=(root / "store").as_uri(),
-        rank=rank,
-        world_size=2,
-        timeout=timedelta(seconds=180),
+    cfg = Train(
+        data=str(root),
+        output=str(root),
+        steps=192 // args.batch,
+        model=str(args.model),
+        lr=0.0005,
+        max_length=96,
+        prefix_sharing=True,
+        timeout_seconds=180,
     )
-    try:
-        cfg = Train(
-            data=str(root),
-            output=str(root),
-            steps=192 // args.batch,
-            model=str(args.model),
-            lr=0.0005,
-            max_length=96,
-            prefix_sharing=True,
+    if args.plan:
+        from hematrain.distributed import connect
+
+        connect(cfg, args.plan, rank, 0)
+    else:
+        bind_fabric({"nodes": [{"address": "127.0.0.1"}]}, 0)
+        dist.init_process_group(
+            "gloo",
+            init_method=(root / "store").as_uri(),
+            rank=rank,
+            world_size=2,
+            timeout=timedelta(seconds=cfg.timeout_seconds),
         )
+    try:
+        from hematrain.checkpoint import fingerprint_run
+        from hematrain.distributed import agreement, gather
+
+        boots = []
+        if args.plan:
+            local = torch.tensor(list(linux_boot_digest()), dtype=torch.uint8)
+            boots = [bytes(t.tolist()).hex() for t in gather(local)]
+            check_peer_digests(boots)
+        split = hashlib.sha256((root / "train.jsonl").read_bytes()).hexdigest()
+        versions = {k: version(k) for k in ("torch", "transformers", "peft", "tokenizers")}
+        signature = fingerprint_run(
+            {
+                "batch": args.batch,
+                "repeats": args.repeats,
+                "reference": args.reference,
+                "versions": versions,
+                "data": split,
+                "runtime": __version__,
+                "platform": platform.platform(),
+                "source": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+                "reference_source": hashlib.sha256(
+                    Path(__file__).with_name("torch_baseline.py").read_bytes()
+                ).hexdigest(),
+            }
+        )
+        agreement(signature, torch.device("cpu"), "crossover versions, input and settings")
         result = run(rank, cfg, args.batch, args.repeats, args.reference)
+        agreement(
+            fingerprint_run(result), torch.device("cpu"), "crossover times, losses and final adapters"
+        )
         if rank == 0:
             result["environment"] = dict(
                 model=MODEL,
@@ -159,13 +246,17 @@ def worker(rank, root, args):
                 torch=str(torch.__version__),
                 threads=1,
                 workers=2,
+                hosts=2 if args.plan else 1,
+                boot_digests=boots,
+                backend=dist.get_backend(),
+                versions=versions,
                 device="cpu",
                 global_batch=args.batch,
                 dataset=dict(
                     name="PolyAI/BANKING77",
                     revision=banking.REVISION,
                     rows=192,
-                    sha256=hashlib.sha256((root / "train.jsonl").read_bytes()).hexdigest(),
+                    sha256=split,
                 ),
             )
             write_new(root / "output.json", result)
@@ -181,12 +272,21 @@ def main():
     p.add_argument("--batch", type=int, choices=(4, 8), default=4)
     p.add_argument("--repeats", type=int, default=6)
     p.add_argument(
+        "--peers", nargs=2, metavar=("IP0", "IP1"), help="private IPv4 address per Linux CPU host"
+    )
+    p.add_argument("--rank", type=int, choices=(0, 1), help="this host's index in --peers")
+    p.add_argument("--port", type=int, help="private rendezvous port for --peers")
+    p.add_argument(
         "--reference",
         choices=("torch", "standard"),
         default="torch",
         help="compare to PyTorch or to the same RC2 update with prefix sharing disabled",
     )
     args = p.parse_args()
+    try:
+        args.plan = peer_plan(args.peers, args.rank, args.port)
+    except ValueError as exc:
+        p.error(str(exc))
     if args.repeats < 2 or args.repeats % 2:
         p.error("an even number of repeats is required")
     if os.path.lexists(args.report) or not args.report.parent.is_dir():
@@ -206,7 +306,12 @@ def main():
         with (root / "train.jsonl").open("w") as stream:
             for item in public_splits(args.banking77)[0]:
                 print(json.dumps(item), file=stream)
-        spawn(worker, args=(root, args), nprocs=2)
+        if args.plan:
+            worker(args.rank, root, args)
+            if args.rank:
+                return
+        else:
+            spawn(worker, args=(root, args), nprocs=2)
         data = json.loads((root / "output.json").read_text())
         write_new(args.report, data)
         print(data["paired"])

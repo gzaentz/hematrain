@@ -1,20 +1,109 @@
 # Losing the writer machine
 
+## RC2 with a pretrained model
+
+The [RC2 lab measurements](../benchmarks/rc2.md#two-linux-guests) use the same network and NFS layout with two new guests. Each VM has two vCPUs, 4 GiB of memory and a 9 GiB disk. The [Ubuntu ARM64 image](https://cloud-images.ubuntu.com/releases/noble/release-20261213/ubuntu-24.04-server-cloudimg-arm64.img) has SHA-256 `ea34206e23c020547e9545654f3ac9369bfd6e02b5d29e0686b143a14cbe73a7`. No host home directory, SSH agent or user keys are shared. Both clients access the same NFS mount and read the pinned base model from local storage. An independent controller can reach each guest over SSH. Use two disposable machines and isolated storage for the outage exercise.
+
+### Prepare and qualify
+
+Start from the [RC2 study](../benchmarks/rc2.md#reproduce-rc2). Use its seed 42 job files and its three pinned BANKING77 source files. Install the released Linux launcher, Python 3.12, CPU PyTorch and the worker wheel on each guest. Stage the model as `/opt/ht/model`. Copy `sft-data` and `policy-data` as `/opt/ht/sft` and `/opt/ht/grpo` on both guests. Select empty output paths under the qualified NFS mount. Keep the output readable only by the training user. Adjust the SSH aliases, private addresses and Python path to the actual lab.
+
+```sh
+export HEMATRAIN_REMOTE_PYTHON=/opt/ht/py/bin/python
+mkdir -p runs/rc2-vm
+python - <<'PY'
+import json
+from pathlib import Path
+
+nodes = [dict(host="hta", address="192.168.104.1"),
+         dict(host="htb", address="192.168.104.3")]
+study = Path("runs/rc2-study/stages-42")
+out = Path("runs/rc2-vm")
+
+def emit(name, job):
+    with (out / f"{name}.json").open("x") as f:
+        print(json.dumps(job, indent=2), file=f)
+
+for name, src, port in [("shared", "shared", 29880), ("plain", "ddp", 29870),
+                        ("policy", "grpo_shared", 29890)]:
+    job = json.loads((study / f"{src}.json").read_text())
+    job["cluster"].update(nodes=nodes, workers=1, target_nodes=2, min_nodes=1,
+                          global_batch=4, micro_batch=2, retries=4, port=port)
+    cfg = job["train"]
+    cfg.update(model="/opt/ht/model", data="/opt/ht/sft", output=f"/mnt/ht/{name}",
+               timeout_seconds=240, async_checkpoint=True)
+    if name == "policy":
+        cfg.update(data="/opt/ht/grpo", steps=16, checkpoint_every=4,
+                   adapter="/mnt/ht/shared/adapter-000000000144")
+    emit(name, job)
+    if name == "policy":
+        job["cluster"].update(nodes=nodes[1:], target_nodes=1)
+        emit("reopen", job)
+PY
+bin/hematrain qualify runs/rc2-vm/shared.json
+for layout in shared plain; do
+  python -m benchmarks.fleet "runs/rc2-vm/$layout.json" --switch scale_out \
+    --repeats 6 --warmup 8 --steps 40 --report "runs/rc2-vm/scale-$layout.json"
+done
+```
+
+Both placements must qualify without saving weights. For a separate check on the recorded placement, this lab installed the following small shell wrapper as `/opt/ht/launch-plain` and `/opt/ht/launch-shared` with mode 0700 on both guests. In the loop above set `HEMATRAIN_REMOTE_PYTHON="/opt/ht/launch-$layout"` only for the fleet command. Use fresh log files for each experiment.
+
+```sh
+#!/bin/sh
+set -eu
+umask 077
+sha256sum /proc/sys/kernel/random/boot_id >> "$0.boots"
+exec /opt/ht/py/bin/python "$@"
+```
+
+For each layout, count one probe and twelve training starts on the first guest. The second guest must log one probe and six training starts. Every line per guest must refer to the same kernel boot and the guests must be different. These records do not prove separate hardware. The wrapper overhead is in the whole-launch measurement. The timing trials disable retries and produce distinct, disposable training outputs. The [measurement guide](optimization.md#does-another-host-save-time) explains how to read the ratios.
+
+### Isolate the PyTorch update on separate kernels
+
+From a copy of the same benchmark source and public data on each guest, run the following **simultaneously**. Set `RANK` to 0 on the first guest and 1 on the second. Both processes use Gloo over private IPv4 addresses. Only rank zero writes the report, to a new path. Do not expose rendezvous or Gloo ports to untrusted hosts.
+
+```sh
+for batch in 4 8; do
+  /opt/ht/py/bin/python -m benchmarks.crossover --model /opt/ht/model \
+    --banking77 /mnt/shared/banking77 --batch "$batch" --repeats 6 \
+    --peers 192.168.104.1 192.168.104.3 --rank "${RANK:?set this guest rank}" \
+    --port "$((29900 + batch))" --report "/opt/ht/vm-crossover-$batch.json" || exit 1
+done
+```
+
+The crossover holds two independent learners in each process. They alternate order on every update. Both ranks must agree on the input hash, platform, relevant versions, settings and final measurement record. They compare SHA-256 digests of the Linux boot IDs to reject two interfaces on the same kernel. Compare those digests with the launch logs. Each of the six epochs starts fresh. All warmup and timed losses must meet the same tolerance as the launch tests. At each epoch end the relative L2 distance between adapters must be at most 0.001. These measurements exclude loading, tokenization and saving.
+
+### Interrupt GRPO
+
+```sh
+bin/hematrain run runs/rc2-vm/shared.json
+bin/hematrain run runs/rc2-vm/shared.json
+bin/hematrain qualify runs/rc2-vm/policy.json
+bin/hematrain run runs/rc2-vm/policy.json
+```
+
+The second SFT launch must reopen step 144. After GRPO step six with at least step four durable, cut power to **the disposable first guest only**. Time the interval until the next `ready` event. The second guest must resume at or beyond the last observed durable checkpoint. Verify its data cursor and finish the entire 16-batch run. Reopen the final export with `bin/hematrain run runs/rc2-vm/reopen.json`. The completed job covers two epochs of 32 prompts, each with four responses. Sum valid actions only over committed batches. Replayed batches replace earlier attempts. The final `done` event counts only the successful attempt's tokens and samples.
+
+Copy both verified exports to the controller. Score them independently with `benchmarks.pretrained.evaluate(snapshot, export, held_out=public_splits(data)[2])`, using the original pinned snapshot and BANKING77 paths. Report the full answer including EOS and mean target NLL. This checks that the recovered weights can be used. It does not compare the changed layout to an uninterrupted sampling trajectory.
+
+## RC1 archive
+
 The [two-guest record](../benchmarks/results/linux-vm.json) tests something a pair of containers with one kernel cannot demonstrate. Can a new writer take a shared filesystem lock after the guest holding it disappears? The controller, surviving worker and file server must all survive this exercise.
 
-## Lab boundary
+### Lab boundary
 
 One Apple Silicon host ran the controller and two independent Ubuntu 24.04 ARM64 virtual machines (Linux 6.8, Lima 2.2.0, VZ, user-v2 private networking). Each had two virtual CPUs, 3 GiB of memory and a 9 GiB disk. Both ran the same worker wheel with CPU PyTorch and one Gloo rank per guest. The [Ubuntu image](https://cloud-images.ubuntu.com/releases/noble/release-20260705/ubuntu-24.04-server-cloudimg-arm64.img) had SHA-256 `7df0201546f75b8bcc1044594c806c35749421ad3c9bc1be2a3ab806cfae39cc`.
 
 These are separate kernels, SSH servers and private network interfaces on a shared physical host. This cannot establish recovery from physical host failure, loss of shared storage or a network partition. Use only dedicated disposable machines for fault injection. Keep the controller, credentials, and outputs independent of the machine being interrupted.
 
-## Storage setup
+### Storage setup
 
 - Expose a scratch directory containing only the example inputs at `/mnt/shared`. Both guests could see the same files via VirtioFS. A two-host `qualify` using a fresh output there failed with **output lock is not visible across nodes**. If this happens, change the storage backend. Do not disable the lock check.
 - Provide a separate NFS 4.2 volume. In this test the surviving worker exported an empty directory with mode 0700, owned by the training UID. Both guests used that same UID and mounted the export as clients. The export allowed only the two guest addresses with `rw,sync,root_squash,fsid=0,no_subtree_check` on the private test network. The mount at `/mnt/ht` used `vers=4.2,proto=tcp,hard,nosuid,nodev,noexec,lookupcache=none,actimeo=0`. Use authenticated storage and restrict network reachability in production.
 - The Linux client rejected no-replace directory rename on this volume. HemaTrain published a relative link to a fully synced immutable directory. Keep the link and target together. The [checkpoint contract](checkpoints.md) explains the required filesystem behavior and what validation covers.
 
-## Reproduce
+### Reproduce
 
 Prepare the two hosts as in the [operations guide](operations.md#prepare-the-hosts). Provide pinned SSH aliases `hta` and `htb`. Put the example directories under `/mnt/shared/examples`. Adjust the private addresses below to match the guests. Start with an empty output. These paths refer to the workers.
 

@@ -1,0 +1,36 @@
+{
+  "passed": true,
+  "device": "cpu",
+  "mode": "sft",
+  "steps": 6,
+  "local_steps": 2,
+  "outer_lr": 0.7,
+  "outer_momentum": 0.9,
+  "atol": 2e-06,
+  "rtol": 0.0002,
+  "oracle": {
+    "local_endpoint_max_differences": [
+      0.04001755639910698,
+      0.0330459401011467,
+      0.02482488751411438
+    ],
+    "initial_to_final_max_change": 0.11266565322875977
+  },
+  "checkpoints": [
+    {
+      "step": 2,
+      "passed": true,
+      "max_adapter_abs_diff": 6.593763828277588e-07
+    },
+    {
+      "step": 4,
+      "passed": true,
+      "max_adapter_abs_diff": 9.387731552124023e-07
+    },
+    {
+      "step": 6,
+      "passed": true,
+      "max_adapter_abs_diff": 1.1920928955078125e-06
+    }
+  ]
+}

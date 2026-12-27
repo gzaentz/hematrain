@@ -63,3 +63,37 @@ def test_order_masking_eos_and_independent_generation_check():
         grade(reader, tokenizer, rows, check_generation=True, batch_size=0)
     with pytest.raises(ValueError, match="evaluation rows"):
         grade(reader, tokenizer, [], check_generation=True, batch_size=2)
+
+
+def test_qwen_greedy_masks_answers_and_checks_unequal_lengths_through_eos():
+    from benchmarks.format_shift import greedy
+
+    class Tokenizer:
+        bos_token_id = None
+        eos_token_id = 9
+        pad_token_id = 0
+
+        def encode(self, s, add_special_tokens):
+            assert not add_special_tokens
+            return {"a": [1], "bc": [2, 3]}[s]
+
+        def __call__(self, texts, *, padding, add_special_tokens, return_tensors):
+            assert not add_special_tokens and self.padding_side == "left"
+            assert texts == ["one", "two", "three", "four"]
+            ids = torch.tensor([[0, 4], [4, 5], [5, 4], [0, 6]])
+            return SimpleNamespace(input_ids=ids, attention_mask=ids.ne(0).long())
+
+    class Policy:
+        def generate(self, *, input_ids, attention_mask, generation_config):
+            assert not generation_config.do_sample and generation_config.max_new_tokens == 3
+            assert torch.equal(attention_mask, input_ids.ne(0).long())
+            suffix = torch.tensor([[1, 9, 0], [2, 3, 9], [1, 8, 9], [2, 9, 0]])
+            return torch.cat((input_ids, suffix), dim=1)
+
+    rows = [
+        {"prompt": p, "response": r}
+        for p, r in zip(["one", "two", "three", "four"], ["a", "bc", "a", "bc"], strict=True)
+    ]
+    result = greedy(Policy(), Tokenizer(), rows)
+    assert result["outcomes"] == [1, 1, 0, 0]
+    assert result["exact"] == 2 and len(result["generation_sha256"]) == 64

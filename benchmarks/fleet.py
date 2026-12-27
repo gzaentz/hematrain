@@ -64,7 +64,18 @@ def variant(source, switch, enabled, steps, suffix):
 
 def measured(events, job, warmup, steps):
     record = native_window(events, job=job, warmup=warmup, steps=steps)
+    ready = next(e for e in events if e["event"] == "ready")
+    for key in ("prefix_sharing", "retain_rollout_weights"):
+        record[key] = ready[key]
     return record, record.pop("worker")
+
+
+def launch_ratios(data):
+    """Within-pair wall ratios, including worker creation, warmup, saving and exit."""
+    return [
+        b["launch_seconds"] / a["launch_seconds"]
+        for a, b in zip(data["hematrain"], data["standard"], strict=True)
+    ]
 
 
 def race(source, switch, warmup, steps, repeats, execute, *, diagnostic=None):
@@ -86,10 +97,10 @@ def race(source, switch, warmup, steps, repeats, execute, *, diagnostic=None):
             events = execute("run", job)
             wall = perf_counter() - start
             record, current = measured(events, job, warmup, steps)
+            record["launch_seconds"] = wall
             if switch == "scale_out":
                 # native_window already verified world against this placement.
                 record["world"] = current.pop("world")
-                record["launch_seconds"] = wall
                 record["accumulate"] = current["global_batch"] // (
                     job["cluster"]["micro_batch"] * record["world"]
                 )
@@ -110,16 +121,13 @@ def race(source, switch, warmup, steps, repeats, execute, *, diagnostic=None):
         "micro_batch": source["cluster"]["micro_batch"],
         "runs": data,
         "paired": paired_rates(data, "standard"),
+        "launch_ratio": median(launch_ratios(data)),
     }
     if switch == "scale_out":
         result["prefix_sharing"] = Train.parse(source["train"]).prefix_sharing
         result["reference_hosts"] = source["cluster"]["min_nodes"]
         result["parallel_efficiency"] = (
             result["paired"]["median"] * result["reference_hosts"] / result["hosts"]
-        )
-        result["launch_ratio"] = median(
-            b["launch_seconds"] / a["launch_seconds"]
-            for a, b in zip(data["hematrain"], data["standard"], strict=True)
         )
     return result
 
@@ -161,13 +169,12 @@ def main():
             source, args.switch, args.warmup, args.steps, args.repeats, execute, diagnostic=diagnostic
         )
         write_new(args.report, result)
-        summary = {"switch": args.switch, **result["paired"]}
+        summary = {"switch": args.switch, **result["paired"], "launch_ratio": result["launch_ratio"]}
         if args.switch == "scale_out":
             summary.update(
                 hosts=result["hosts"],
                 reference_hosts=result["reference_hosts"],
                 parallel_efficiency=result["parallel_efficiency"],
-                launch_ratio=result["launch_ratio"],
             )
         print(json.dumps(summary, indent=2))
 

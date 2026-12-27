@@ -1,0 +1,40 @@
+{
+  "mode": "sft",
+  "strategy": "hsdp",
+  "gradient_compression": "none",
+  "prefix_sharing": false,
+  "retain_rollout_weights": false,
+  "max_new_tokens": null,
+  "micro_batch": 1,
+  "world": 4,
+  "replica_workers": 2,
+  "signal": "SIGKILL",
+  "after_step": 5,
+  "async_checkpoint": true,
+  "resumed_step": 4,
+  "restart_seconds": 40.9435,
+  "final_step": 12,
+  "adapter_tensors": 10,
+  "losses": [
+    4.654719829559326,
+    4.42821741104126,
+    4.144603729248047,
+    3.8234896659851074,
+    3.2550201416015625,
+    2.6583805084228516,
+    2.072673797607422,
+    1.7559682130813599,
+    1.5968644618988037,
+    1.4991899728775024,
+    1.2798207998275757,
+    1.3843251466751099
+  ],
+  "exact_match": [
+    "adapter",
+    "optimizer",
+    "rng",
+    "data_cursor",
+    "export",
+    "losses"
+  ]
+}
