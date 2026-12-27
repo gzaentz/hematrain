@@ -1,0 +1,56 @@
+{
+  "cluster": {
+    "nodes": [
+      {
+        "host": "trainer@gpu-a",
+        "address": "10.40.0.11"
+      },
+      {
+        "host": "trainer@gpu-b",
+        "address": "10.40.0.12"
+      },
+      {
+        "host": "trainer@gpu-spare",
+        "address": "10.40.0.13"
+      }
+    ],
+    "workers": 4,
+    "target_nodes": 2,
+    "min_nodes": 1,
+    "global_batch": 16,
+    "micro_batch": 1,
+    "retries": 4,
+    "port": 29650
+  },
+  "train": {
+    "mode": "sft",
+    "strategy": "fsdp",
+    "device": "cuda",
+    "dtype": "bfloat16",
+    "model": "/mnt/models/llama",
+    "data": "/mnt/data/sft",
+    "shards": [
+      "part-000.jsonl",
+      "part-001.jsonl"
+    ],
+    "output": "/mnt/shared/runs/domain-sft",
+    "steps": 500,
+    "max_length": 2048,
+    "activation_checkpointing": true,
+    "lora_rank": 16,
+    "lora_alpha": 32,
+    "targets": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj"
+    ],
+    "lr": 0.0002,
+    "clip": 1.0,
+    "prefetch": 3,
+    "timeout_seconds": 600,
+    "async_checkpoint": true,
+    "checkpoint_every": 20,
+    "keep_last": 4
+  }
+}

@@ -1,0 +1,165 @@
+{
+  "environment": {
+    "hardware": "Apple M4",
+    "platform": "macOS-26.6.2-arm64-arm-64bit",
+    "python": "3.12.14",
+    "device": "cpu",
+    "threads": 1,
+    "versions": {
+      "torch": "2.16.0",
+      "transformers": "5.27.1",
+      "peft": "0.22.0",
+      "trl": "1.20.0"
+    }
+  },
+  "median": {
+    "hematrain": {
+      "tokens_per_second": 34723.12989553945,
+      "samples_per_second": 1052.2160574405893,
+      "peak_rss_bytes": 379289600,
+      "peak_cuda_bytes": 0
+    },
+    "trl": {
+      "tokens_per_second": 27405.74396717884,
+      "samples_per_second": 830.4770899145103,
+      "peak_rss_bytes": 468566016,
+      "peak_cuda_bytes": 0
+    }
+  },
+  "runs": {
+    "hematrain": [
+      {
+        "steps": 100,
+        "warmup": 12,
+        "global_batch": 8,
+        "seconds": 0.7603001250008674,
+        "samples": 800,
+        "tokens": 26400,
+        "samples_per_second": 1052.2160574405893,
+        "tokens_per_second": 34723.12989553945,
+        "peak_rss_bytes": 379289600,
+        "peak_cuda_bytes": 0,
+        "final_loss": 4.2184319496154785
+      },
+      {
+        "steps": 100,
+        "warmup": 12,
+        "global_batch": 8,
+        "seconds": 0.7506214580007509,
+        "samples": 800,
+        "tokens": 26400,
+        "samples_per_second": 1065.7835470501561,
+        "tokens_per_second": 35170.85705265515,
+        "peak_rss_bytes": 379748352,
+        "peak_cuda_bytes": 0,
+        "final_loss": 4.2184319496154785
+      },
+      {
+        "steps": 100,
+        "warmup": 12,
+        "global_batch": 8,
+        "seconds": 0.782762457998615,
+        "samples": 800,
+        "tokens": 26400,
+        "samples_per_second": 1022.0214214737103,
+        "tokens_per_second": 33726.70690863244,
+        "peak_rss_bytes": 378814464,
+        "peak_cuda_bytes": 0,
+        "final_loss": 4.2184319496154785
+      },
+      {
+        "steps": 100,
+        "warmup": 12,
+        "global_batch": 8,
+        "seconds": 0.7373025839988259,
+        "samples": 800,
+        "tokens": 26400,
+        "samples_per_second": 1085.0362081482601,
+        "tokens_per_second": 35806.194868892584,
+        "peak_rss_bytes": 378191872,
+        "peak_cuda_bytes": 0,
+        "final_loss": 4.2184319496154785
+      },
+      {
+        "steps": 100,
+        "warmup": 12,
+        "global_batch": 8,
+        "seconds": 1.042044874999192,
+        "samples": 800,
+        "tokens": 26400,
+        "samples_per_second": 767.7212557670516,
+        "tokens_per_second": 25334.801440312705,
+        "peak_rss_bytes": 381403136,
+        "peak_cuda_bytes": 0,
+        "final_loss": 4.2184319496154785
+      }
+    ],
+    "trl": [
+      {
+        "final_loss": 4.21843147277832,
+        "global_batch": 8,
+        "peak_cuda_bytes": 0,
+        "peak_rss_bytes": 467959808,
+        "samples": 800,
+        "samples_per_second": 850.6996054662607,
+        "seconds": 0.9404024579998804,
+        "steps": 100,
+        "tokens": 26400,
+        "tokens_per_second": 28073.0869803866,
+        "warmup": 12
+      },
+      {
+        "final_loss": 4.21843147277832,
+        "global_batch": 8,
+        "peak_cuda_bytes": 0,
+        "peak_rss_bytes": 468566016,
+        "samples": 800,
+        "samples_per_second": 767.5038243728862,
+        "seconds": 1.0423400830004539,
+        "steps": 100,
+        "tokens": 26400,
+        "tokens_per_second": 25327.626204305245,
+        "warmup": 12
+      },
+      {
+        "final_loss": 4.21843147277832,
+        "global_batch": 8,
+        "peak_cuda_bytes": 0,
+        "peak_rss_bytes": 466321408,
+        "samples": 800,
+        "samples_per_second": 883.2945672826756,
+        "seconds": 0.9057001250002941,
+        "steps": 100,
+        "tokens": 26400,
+        "tokens_per_second": 29148.720720328296,
+        "warmup": 12
+      },
+      {
+        "final_loss": 4.21843147277832,
+        "global_batch": 8,
+        "peak_cuda_bytes": 0,
+        "peak_rss_bytes": 468647936,
+        "samples": 800,
+        "samples_per_second": 830.4770899145103,
+        "seconds": 0.9633017090000067,
+        "steps": 100,
+        "tokens": 26400,
+        "tokens_per_second": 27405.74396717884,
+        "warmup": 12
+      },
+      {
+        "final_loss": 4.21843147277832,
+        "global_batch": 8,
+        "peak_cuda_bytes": 0,
+        "peak_rss_bytes": 470286336,
+        "samples": 800,
+        "samples_per_second": 592.4044677523847,
+        "seconds": 1.3504287079995265,
+        "steps": 100,
+        "tokens": 26400,
+        "tokens_per_second": 19549.347435828695,
+        "warmup": 12
+      }
+    ]
+  }
+}

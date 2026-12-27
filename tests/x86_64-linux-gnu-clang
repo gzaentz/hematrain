@@ -1,0 +1,2 @@
+#!/bin/sh
+exec clang-16 --target=x86_64-linux-gnu --gcc-toolchain=/usr -B/usr/x86_64-linux-gnu/bin "$@"

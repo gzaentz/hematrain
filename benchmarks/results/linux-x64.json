@@ -1,0 +1,120 @@
+{
+  "environment": "Linux x86-64 userspace under emulation on an ARM64 Docker host, no network except loopback",
+  "purpose": "Installation, actual two-rank CPU training, export and resume. Timings excluded under emulation.",
+  "torch": "2.16.0+cpu",
+  "worker": "hematrain-0.1.0rc1-py3-none-any.whl",
+  "launcher": "0.1.0-rc.1",
+  "pip_check": true,
+  "collectives": [
+    {
+      "collective": "all_reduce",
+      "backend": "gloo",
+      "world": 2,
+      "bytes_per_input": 4,
+      "trials": 6
+    },
+    {
+      "collective": "all_gather",
+      "backend": "gloo",
+      "world": 2,
+      "bytes_per_input": 4,
+      "trials": 6
+    },
+    {
+      "collective": "all_reduce",
+      "backend": "gloo",
+      "world": 2,
+      "bytes_per_input": 1048576,
+      "trials": 6
+    },
+    {
+      "collective": "all_gather",
+      "backend": "gloo",
+      "world": 2,
+      "bytes_per_input": 1048576,
+      "trials": 6
+    }
+  ],
+  "jobs": [
+    {
+      "example": "examples/local.json",
+      "mode": "sft",
+      "strategy": "ddp",
+      "indexer": "blood",
+      "world": 2,
+      "initial": 0,
+      "step": 24,
+      "adapter": "adapter-000000000024",
+      "samples": 96,
+      "valid_tokens": 192,
+      "nonzero_gradients": 24,
+      "losses": [
+        4.654719352722168,
+        4.42821741104126,
+        4.144603729248047,
+        3.8234899044036865,
+        3.2550201416015625,
+        2.6583802700042725,
+        2.072673797607422,
+        1.7559680938720703,
+        1.5968644618988037,
+        1.499189853668213,
+        1.2798209190368652,
+        1.3843252658843994,
+        1.4532098770141602,
+        1.2914694547653198,
+        1.4069743156433105,
+        1.4182887077331543,
+        1.2406728267669678,
+        0.8859316110610962,
+        1.0324959754943848,
+        0.9017590284347534,
+        0.8641823530197144,
+        0.7486892342567444,
+        0.7914233207702637,
+        0.7224507331848145
+      ]
+    },
+    {
+      "example": "examples/grpo.json",
+      "mode": "grpo",
+      "strategy": "ddp",
+      "indexer": "blood",
+      "world": 2,
+      "initial": 0,
+      "step": 12,
+      "adapter": "adapter-000000000012",
+      "samples": 48,
+      "valid_tokens": 384,
+      "nonzero_gradients": 12,
+      "losses": [
+        -0.014396402053534985,
+        -0.012323486618697643,
+        -0.009461205452680588,
+        0.00630851648747921,
+        -0.013137193396687508,
+        -0.005875364877283573,
+        -0.0115604717284441,
+        -0.009435249492526054,
+        -0.030886035412549973,
+        -0.00790218822658062,
+        0.004960265010595322,
+        -0.017490096390247345
+      ],
+      "completions": 384.0
+    },
+    {
+      "example": "examples/grpo.json",
+      "mode": "grpo",
+      "strategy": "ddp",
+      "indexer": "blood",
+      "world": 2,
+      "initial": 12,
+      "step": 12,
+      "adapter": "adapter-000000000012",
+      "resumed": true
+    }
+  ],
+  "hematrain-linux-x64_sha256": "297ac28ed67f07819b5c1b4ea350da06daacab4b37cc47aa9fc08753e451a6c4",
+  "hematrain-0.1.0rc1-py3-none-any.whl_sha256": "1966b7acbd77240398b0f5d4ed8b6748d36aa74ae5fa44c52e1f8fa1f89e86c6"
+}

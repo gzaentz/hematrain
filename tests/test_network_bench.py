@@ -1,0 +1,128 @@
+import copy
+import json
+
+import pytest
+
+from benchmarks.network import compare
+
+
+def fake_events(spec):
+    strategy = spec["train"]["strategy"]
+    width = 4 if strategy == "diloco" else 1
+    events = [
+        {
+            "event": "ready",
+            "world": 2,
+            "attempt": 0,
+            "step": 0,
+            "strategy": strategy,
+            "gradient_compression": spec["train"].get("gradient_compression", "none"),
+            "global_batch": 4,
+            "replicas": 2 if width == 4 else 1,
+            "trainable": 10,
+        }
+    ]
+    for step in range(width, 49, width):
+        event = {
+            "event": "step",
+            "step": step,
+            "world": 2,
+            "attempt": 0,
+            "committed": step % 16 == 0,
+            "checkpoint_seconds": 0.125 if step % 16 == 0 else 0,
+            "tokens": width * 12,
+            "loss": 1.0,
+        }
+        if width == 4:
+            event.update(local_steps=4, replicas=2, delta_bytes_per_leader=40)
+        events.append(event)
+    events.append(
+        {
+            "event": "done",
+            "step": 48,
+            "resumed_from": 0,
+            "samples": 192,
+            "tokens": 576,
+            "seconds": 2.0,
+            "peak_rss_bytes": 1024,
+            "final_loss": 1.0,
+            "adapter": spec["train"]["output"] + "/adapter",
+        }
+    )
+    return events
+
+
+def test_matched_trials_alternate_and_hide_hosts():
+    job = {
+        "cluster": {"nodes": [{"host": "original", "address": "original"}], "port": 29650},
+        "train": {"data": "/lab/examples/sft", "output": "/shared/copy", "strategy": "fsdp"},
+    }
+    original = copy.deepcopy(job)
+    specs = []
+    counter = 0
+
+    def execute(peer, *args):
+        nonlocal counter
+        if args[0] == "cat":
+            counter += 100
+            return str(counter)
+        assert args[0] == "python3"
+        return json.dumps({"loss": 1.5, "tokens": 24, "examples": 8})
+
+    def launch(mode, spec):
+        assert mode == "run"
+        specs.append(copy.deepcopy(spec))
+        return fake_events(spec)
+
+    report = compare(job, ["private-a", "private-b"], execute, launch, 3)
+    assert job == original
+    assert [s["train"]["strategy"] for s in specs] == [
+        "ddp",
+        "diloco",
+        "diloco",
+        "ddp",
+        "ddp",
+        "diloco",
+    ]
+    assert len({s["train"]["output"] for s in specs}) == 6
+    assert all(s["cluster"]["workers"] == 1 and len(s["cluster"]["nodes"]) == 2 for s in specs)
+    assert all(s["cluster"]["retries"] == 0 for s in specs)
+    assert all("local_steps" not in s["train"] for s in specs if s["train"]["strategy"] == "ddp")
+    assert report["median"]["ddp"]["logical_tensor_bytes_per_participant"] == 40 * 48
+    assert report["median"]["diloco"]["logical_tensor_bytes_per_participant"] == 40 * 12
+    assert report["median"]["diloco"]["checkpoint_seconds"] == 0.375
+    assert report["runs"][0]["checkpoint_times"] == [0.125] * 3
+    assert "private-" not in json.dumps(report)
+
+
+def test_rejects_incorrect_delta_payload():
+    from benchmarks.network import _verify
+
+    spec = {"train": {"strategy": "diloco", "output": "/shared/compare-test"}}
+    events = fake_events(spec)
+    events[1]["delta_bytes_per_leader"] = 39
+    with pytest.raises(RuntimeError, match="payload"):
+        _verify(events, "diloco")
+
+
+def test_fp16_changes_only_gradient_precision_and_checks_actual_worker():
+    from benchmarks.network import _spec, _verify
+
+    base = {"cluster": {}, "train": {"strategy": "diloco", "local_steps": 4}}
+    plain = _spec(base, ["a", "b"], "ddp", "one", pretrained=True)
+    compressed = _spec(base, ["a", "b"], "fp16", "two", pretrained=True)
+    plain["train"].update(gradient_compression="fp16", output=compressed["train"]["output"])
+    assert compressed == plain
+    events = fake_events(compressed)
+    verified = _verify(events, "fp16")
+    assert verified["syncs"] == 48 and verified["logical_tensor_bytes_per_participant"] == 10 * 2 * 48
+    del events[0]["gradient_compression"]
+    with pytest.raises(RuntimeError, match="unexpected benchmark"):
+        _verify(events, "fp16")
+
+
+def test_rejects_single_peer_and_invalid_repeats():
+    with pytest.raises(ValueError, match="distinct"):
+        compare({}, ["a"], None, None, 1)
+    with pytest.raises(ValueError, match="repeats"):
+        compare({}, ["a", "b"], None, None, 0)

@@ -1,0 +1,34 @@
+{
+  "cluster": {
+    "nodes": [
+      {
+        "host": "local",
+        "address": "127.0.0.1"
+      }
+    ],
+    "workers": 2,
+    "target_nodes": 1,
+    "min_nodes": 1,
+    "global_batch": 4,
+    "micro_batch": 1,
+    "retries": 2,
+    "port": 29680,
+    "replica_workers": 1
+  },
+  "train": {
+    "steps": 24,
+    "data": "examples/sft",
+    "output": "runs/diloco",
+    "checkpoint_every": 8,
+    "lr": 0.005,
+    "targets": [
+      "q_proj",
+      "v_proj",
+      "lm_head"
+    ],
+    "strategy": "diloco",
+    "local_steps": 4,
+    "outer_lr": 0.7,
+    "outer_momentum": 0.9
+  }
+}

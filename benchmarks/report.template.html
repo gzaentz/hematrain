@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>HemaTrain · Training under interruption</title>
+<style>
+:root{--ink:#101f2d;--muted:#4c6072;--rule:#d1dae0;--blue:#2554bf;--teal:#007467;--coral:#f87958;--paper:#fbfcfa;--light:#edf2f4;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+a{color:var(--blue);text-underline-offset:.22em}
+button,select{cursor:pointer;color:inherit;background:transparent;font:inherit}
+button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #cb7415;outline-offset:4px}
+h1,h2,h3,p{margin:0}
+h1,h2{font-weight:650;letter-spacing:-.045em;line-height:1.07;text-wrap:balance}
+h1{font-size:clamp(40px,4.5vw,64px)}
+h2{font-size:clamp(29px,3.1vw,42px)}
+h3{font-size:19px;letter-spacing:-.02em}
+small,.small,figcaption{font-size:14px;color:var(--muted)}
+.wrap{width:min(1136px,90%);margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:22px;min-height:78px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:740;font-size:23px;letter-spacing:-.055em}
+.brand svg{width:28px;height:28px}
+.tag{margin-left:5px;border:1px solid #c7d2db;color:var(--muted);padding:3px 7px;border-radius:4px;font:11px var(--mono);letter-spacing:.01em}
+nav{display:flex;gap:24px;flex-wrap:wrap}
+nav a{font-size:14px;font-weight:550;color:var(--ink);text-decoration:none}
+nav a:hover{text-decoration:underline}
+.hero{background:var(--ink);color:white}
+.hero .wrap{display:grid;grid-template-columns:.97fr 1.03fr;gap:6%;align-items:center;padding:62px 0 54px}
+.eyebrow,.number{font:600 12px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.09em}
+.eyebrow{color:#7ae3c6;margin-bottom:20px}
+.hero p{font-size:17px;color:#c3d3dc;max-width:49ch;margin-top:22px}
+.hero a{color:#cbf0e3;font-size:14px}
+.path{margin:0;border:1px solid #395060;border-radius:12px;overflow:hidden;background:#152b39}
+.path svg{display:block;width:100%;height:auto}
+.path text{font-family:var(--mono);font-size:13px;fill:#cfdee8}
+.path .bold{fill:white;font-weight:650;font-size:15px}
+.path .signal{fill:#84e6c8}
+.path .fault{fill:#ff9c7e}
+.path figcaption{border-top:1px solid #395060;padding:15px 20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;color:#cfdee8}
+.strip{background:#e6eeef;border-bottom:1px solid var(--rule)}
+.strip .wrap{display:flex;align-items:baseline;gap:15px;padding:15px 0;color:#294756;font-size:14px}
+.strip b{white-space:nowrap;font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.06em}
+section{padding:55px 0 56px;border-bottom:1px solid var(--rule);scroll-margin:20px}
+.sectionHead{display:grid;grid-template-columns:1.1fr 1fr;gap:50px;align-items:end;margin-bottom:29px}
+.sectionHead p{color:var(--muted);max-width:54ch}
+.number{display:block;color:var(--teal);margin-bottom:11px}
+.controls,.seg{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.controls{margin:0 0 24px}
+.seg{gap:3px;border:1px solid #c9d5db;padding:3px;background:var(--light);border-radius:8px}
+.seg button,.controls select{padding:7px 13px;font-size:14px;font-weight:550;border:0;border-radius:5px}
+.seg button[aria-pressed=true]{background:var(--ink);color:white}
+.seg button[aria-pressed=false]:hover{background:#dbe5e8}
+.controls select{background:white;border:1px solid #c9d5db;padding:9px}
+.controls label{margin-left:auto}
+.surface{background:white;border:1px solid var(--rule);border-radius:12px;padding:26px 30px}
+.chartTitle,.legend,.measure,.annotation,.numbers{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.legend{justify-content:start;gap:19px;font-size:14px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:7px}
+.ddp{background:var(--blue)}
+.diloco{background:var(--teal)}
+.figures{display:grid;grid-template-columns:repeat(3,1fr);gap:34px;margin:30px 0 24px}
+.metric{min-width:0}
+.metric .desc{margin-bottom:17px;font-size:14px;color:var(--muted)}
+.measure{font-size:15px;gap:4px;margin-top:12px}
+.measure strong{font:600 17px/1.4 var(--mono)}
+.track{background:#edf1f4;height:10px;border-radius:3px;margin:5px 0;overflow:hidden}
+.fill{height:100%;border-radius:3px}
+.annotation{border-top:1px solid var(--rule);padding-top:18px;font-size:15px;align-items:baseline}
+#change{color:var(--teal);font-weight:650}
+.source{margin-top:13px;display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap}
+.source p{flex:1;min-width:min(420px,100%)}
+.source a{font-size:14px}
+.qualityGrid{display:grid;gap:32px;grid-template-columns:1fr .52fr;align-items:center}
+.qualityGrid aside{padding-left:26px;border-left:2px solid var(--teal)}
+.qualityGrid aside p{color:var(--muted);margin-top:10px}
+.qrow{display:grid;grid-template-columns:150px 1fr 93px;gap:14px;align-items:center;padding:9px 0}
+.qrow strong{font:600 15px var(--mono);text-align:right}
+.qrow .track{height:14px}
+.qrow .track,.qrow .fill{border-radius:2px}
+.qrow .track{background:#e6ecee}
+.qrow .fill{background-image:repeating-linear-gradient(90deg,transparent 0,transparent calc(var(--cell) - 2px),#fff calc(var(--cell) - 2px),#fff var(--cell))}
+#qualityChart.public .fill{background-image:none}
+.tableWrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:15px}
+td,th{padding:13px 12px;border-bottom:1px solid #e2e8eb}
+th{font:600 12px var(--mono);color:#49606f;text-transform:uppercase;letter-spacing:.025em}
+td:first-child,th:first-child{padding-left:0}
+td:last-child,th:last-child{padding-right:0}
+th,td{white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+td.num{text-align:right;font-family:var(--mono)}
+details{margin-top:16px}
+summary{cursor:pointer;color:var(--blue);font-size:15px;font-weight:600}
+details[open] summary{margin-bottom:10px}
+.trials{margin-top:16px;max-width:100%}
+.limitation{margin-top:18px;border-left:3px solid #b6552a;padding:3px 0 3px 16px;color:#633a2a}
+.status{font:600 12px var(--mono);color:var(--teal);background:#e0f4eb;border-radius:4px;padding:4px 7px}
+.panes{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.panes h3{margin-bottom:10px}
+.panes .small{margin-top:14px}
+footer{font-size:14px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:28px 0 38px;color:var(--muted)}
+@media(max-width:920px){
+  .hero .wrap,.sectionHead,.panes{grid-template-columns:1fr;gap:22px}
+  .hero .wrap{padding:42px 0}
+  .hero p,.sectionHead p{max-width:71ch}
+  .path{max-width:650px}
+  .figures{gap:19px}
+  .metric h3{font-size:17px}
+  .measure strong{font-size:15px}
+  .qualityGrid{grid-template-columns:1fr;gap:17px}
+  header{padding:16px 0;gap:12px}
+  nav{gap:18px}
+}
+@media(max-width:680px){
+  body{font-size:15px}
+  .hero p{font-size:16px}
+  .eyebrow{font-size:11px;letter-spacing:.04em}
+  .path text{font-size:15px}
+  header{display:grid}
+  nav{gap:14px}
+  nav a{font-size:13px}
+  .path figcaption{padding:12px 14px}
+  .strip .wrap,.annotation{display:grid;gap:6px}
+  section{padding:36px 0}
+  .sectionHead{gap:12px;margin-bottom:20px}
+  .figures{grid-template-columns:1fr;margin:20px 0;gap:22px}
+  .controls label{margin-left:0}
+  .seg button{padding:8px 9px;font-size:13px}
+  .surface{padding:18px 16px}
+  .metric .desc{margin-bottom:0}
+  .chartTitle{gap:8px}
+  .qrow{grid-template-columns:1fr 87px;gap:4px;font-size:14px}
+  .qrow .track{grid-column:1 / -1;grid-row:2;margin:0}
+  .qrow strong{font-size:14px}
+  .qrow .track{height:10px}
+  .qualityGrid aside{padding-left:14px}
+  th,td{font-size:12px;padding:10px 7px}
+  .small,small{font-size:13px}
+}
+@media print{.hero,.path,.seg button{print-color-adjust:exact}.controls,nav{display:none}section,.surface{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="wrap">
+ <div class="brand"><svg aria-hidden="true" viewBox="0 0 32 32"><path fill="#2554bf" d="M1 3h8v10h14V3h8v14H9v12H1z"/><path fill="#007467" d="M23 20h8v9h-8zM12 20h8v4h-8z"/></svg>HemaTrain<span class="tag">0.1.0-rc.1</span></div>
+ <nav aria-label="Sections"><a href="#links">Network</a><a href="#quality">Quality</a><a href="#speed">Throughput</a><a href="#faults">Recovery</a></nav>
+</header>
+<main>
+<div class="hero">
+ <div class="wrap">
+  <div>
+   <div class="eyebrow">Training under interruption &nbsp; / &nbsp; 27 Dec 2026</div>
+   <h1>A worker failed at step 6. Training finished at 32.</h1>
+   <p>We powered off the Linux guest writing GRPO checkpoints. Blood placed the job on the surviving guest. It restored the last durable window, kept four prompts per batch and finished 1,024 committed completions.</p>
+  </div>
+  <figure class="path">
+   <svg viewBox="0 0 500 243" role="img" aria-label="At step six, worker A stopped. Worker B restarted from checkpoint four and finished at step 32.">
+    <defs><pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" stroke="#2c4452" fill="none" opacity=".55"/></pattern></defs>
+    <rect fill="url(#grid)" width="500" height="243"/>
+    <text x="25" y="35" class="bold">GRPO · 2 ranks → 1</text><text x="475" y="35" text-anchor="end">NFS 4.2</text>
+    <path d="M92 88H215M92 154H215" fill="none" stroke="#64b9ee" stroke-width="4"/>
+    <path d="M141 63V183" stroke-dasharray="4 4" stroke="#b6ccd9"/>
+    <text x="26" y="92">VM A</text><text x="26" y="158">VM B</text>
+    <circle cx="141" cy="88" r="6" fill="#eee"/><circle cx="141" cy="154" r="6" fill="#eee"/>
+    <path d="M205 78l20 20m0-20l-20 20" stroke="#ff8b6c" stroke-width="5"/>
+    <text x="236" y="93" class="fault">Power off · 6</text>
+    <path d="M215 154H255Q274 154 274 177V181Q274 206 297 206H460" stroke="#81dec4" stroke-width="4" fill="none"/>
+    <path d="M141 163Q141 206 183 206H263" fill="none" stroke="#adcad3" stroke-width="2" stroke-dasharray="4 5"/>
+    <text x="151" y="127">Save</text>
+    <text x="142" y="222" text-anchor="middle">Step 4</text>
+    <circle cx="302" cy="206" r="6" fill="#81dec4"/><circle cx="460" cy="206" r="7" fill="#81dec4"/>
+    <text class="signal" x="335" y="178" text-anchor="middle">Restore · 4</text>
+    <text class="signal" x="475" y="178" text-anchor="end">Done · 32</text>
+   </svg>
+   <figcaption><span id="recoveryTime"></span><a href="../benchmarks/results/linux-vm.json">VM record ↗</a></figcaption>
+  </figure>
+ </div>
+</div>
+<div class="strip"><div class="wrap"><b>Test boundary</b><span>One Apple M4 host. Linux guests and containers used CPU/Gloo. No CUDA, NCCL, RDMA or physical multi-host measurements.</span></div></div>
+<div class="wrap">
+<noscript><p>For the complete results without JavaScript, open the <a href="../benchmarks/README.md">measurement record</a>.</p></noscript>
+<section id="links">
+ <div class="sectionHead">
+  <div><span class="number">01 &nbsp; / &nbsp; Communication</span><h2>What does less frequent synchronization buy?</h2></div>
+  <p>Two Linux peers each ran one CPU rank. DDP synchronized every update. DiLoCo exchanged LoRA deltas every four updates. Both saw the same 192 examples. Lower is better on all three charts.</p>
+ </div>
+ <div class="controls">
+  <div class="seg" role="group" aria-label="Model" data-choice="size"><button value="smollm2" aria-pressed="true">SmolLM2 135M</button><button value="linux" aria-pressed="false">Tiny Llama</button></div>
+  <div class="seg" role="group" aria-label="Network" data-choice="net"><button value="limited" aria-pressed="true">5 Mbit/s</button><button value="direct" aria-pressed="false">Unshaped</button></div>
+  <label for="trial" class="small">Show</label>
+  <select id="trial"><option value="0">Median of 3</option><option value="1">Pair 1</option><option value="2">Pair 2</option><option value="3">Pair 3</option></select>
+ </div>
+ <div class="surface" aria-live="polite">
+  <div class="chartTitle"><h3 id="networkTitle"></h3><div class="legend"><span><i class="ddp"></i>DDP</span><span><i class="diloco"></i>DiLoCo</span></div></div>
+  <div class="figures" id="traffic"></div>
+  <div class="annotation"><span id="change"></span><span id="heldout"></span></div>
+  <p id="checkpointTime" class="small" style="margin-top:12px"></p>
+ </div>
+ <div class="source"><p class="small">TX counts both peers’ outgoing interface bytes, including SSH and Gloo. The shared checkpoint volume was local. Job time includes startup, training and export. Evaluation ran outside the timer.</p><a id="networkData">Raw measurements ↗</a></div>
+ <details><summary>What if DDP sends 16-bit gradients instead?</summary>
+  <p class="small">Separate experiment on SmolLM2 and the 5 Mbit/s link. Both runs synchronize 48 times. Only the gradient exchange changes. Each value is the median of three trials with a fresh DDP baseline.</p>
+  <div class="tableWrap"><table><thead><tr><th>Gradient</th><th>TX</th><th>Training</th><th>Whole job</th><th>Loss</th><th>Exact</th></tr></thead><tbody id="compression"></tbody></table></div>
+  <p class="small">Half precision can lose small gradients or overflow. Check the three-seed sensitivity table below. <a href="../benchmarks/results/smollm2-fp16.json">Both sets of timings ↗</a></p>
+ </details>
+</section>
+<section id="quality">
+ <div class="sectionHead">
+  <div><span class="number">02 &nbsp; / &nbsp; Quality</span><h2>How many tickets reached the right queue?</h2></div>
+  <p>SmolLM2 had to produce the right queue code followed by EOS. Select the first four intents in PolyAI’s BANKING77 dataset or a synthetic task. Each bar shows a seed or the median of three.</p>
+ </div>
+ <div class="controls">
+  <div class="seg" role="group" aria-label="Dataset and supervised steps" data-choice="budget"><button value="banking" aria-pressed="true">BANKING77 · 144 steps</button><button value="48" aria-pressed="false">Synthetic · 48</button><button value="144" aria-pressed="false">Synthetic · 144</button></div>
+  <label for="seed" class="small">Initialization</label><select id="seed"><option value="0">Median of 3</option><option>42</option><option>43</option><option>44</option></select>
+ </div>
+ <div class="surface qualityGrid" aria-live="polite">
+  <div id="qualityChart"></div>
+  <aside><h3 id="qualityTitle"></h3><p id="qualityDetail"></p></aside>
+ </div>
+ <div class="source"><p class="small" id="qualityCaption"></p><a id="qualityData">Scores by seed ↗</a></div>
+ <details><summary>See the four BANKING77 intents and per-seed results</summary>
+  <p class="small">PolyAI’s official test split has 40 queries each for card arrival, card linking, exchange rate and a wrong exchange rate on a card payment. The model trained on 192 other queries, then used 32 separate prompts for GRPO. This is a four-way task. The full benchmark has 77 classes.</p>
+  <div class="tableWrap"><table><thead><tr><th>Training</th><th>Seed 42</th><th>Seed 43</th><th>Seed 44</th></tr></thead><tbody id="bankScores"></tbody></table></div>
+  <p class="small">Exact answers out of 160 and mean negative log likelihood per target token. We checked all greedy continuations using the exported adapters. <a href="../benchmarks/results/banking.json">Raw scores ↗</a> · <a href="../benchmarks/README.md">Source and selection ↗</a></p>
+ </details>
+ <details><summary>See every synthetic run and its target loss</summary>
+  <div class="tableWrap"><table><thead><tr><th>Steps</th><th>Seed</th><th>DDP SFT</th><th>DiLoCo SFT</th><th>DDP GRPO</th><th>DiLoCo GRPO</th></tr></thead><tbody id="allQuality"></tbody></table></div>
+  <p class="small">Cells show exact answers out of 24 and mean negative log likelihood per target token. Exploratory study. The longer horizon was added after looking at early results.</p>
+ </details>
+ <details><summary>Compare compressed DDP, sync intervals and outer learning rates on synthetic tickets</summary>
+  <p class="small">This sensitivity check holds 144 SFT updates and 576 examples fixed. The last three columns show exact answers out of 24 for each seed. We added the other intervals and smaller outer learning rates after seeing the four-step results.</p>
+  <div class="tableWrap"><table><thead><tr><th>Interval</th><th>Outer rate</th><th>Syncs</th><th>Seed 42</th><th>Seed 43</th><th>Seed 44</th></tr></thead><tbody id="intervals"></tbody></table></div>
+  <p class="small">The count covers gradient or adapter synchronizations. Checkpoints and control traffic are additional. <a href="../benchmarks/results/windows.json">Extra intervals ↗</a> · <a href="../benchmarks/results/rates.json">Lower rates ↗</a> · <a href="../benchmarks/results/compression.json">FP16 runs ↗</a></p>
+ </details>
+</section>
+<section id="speed">
+ <div class="sectionHead">
+  <div><span class="number">03 &nbsp; / &nbsp; Throughput</span><h2>The same batches through two trainers.</h2></div>
+  <p>Compare HemaTrain with plain PyTorch DDP, DeepSpeed ZeRO-2 or TRL SFTTrainer. The controls below use synthetic data. Each pair uses the same LoRA setup, labels and sample order. Timings exclude startup, warmup and saving. This was a shared machine.</p>
+ </div>
+ <div class="controls">
+  <div class="seg" role="group" aria-label="Workload" data-choice="speed"><button value="plain" aria-pressed="true">PyTorch · 135M · 2 ranks</button><button value="zero" aria-pressed="false">ZeRO-2 · 135M · 2 ranks</button><button value="pretrained" aria-pressed="false">TRL · 135M · 2 ranks</button><button value="tiny" aria-pressed="false">TRL · Tiny · 1 rank</button></div>
+ </div>
+ <div class="surface">
+  <div class="chartTitle"><h3 id="cpuTitle"></h3><span class="status" id="pairedCheck"></span></div>
+  <div class="tableWrap" aria-live="polite"><table><thead><tr><th>Trainer</th><th>Target tokens/s</th><th>Trial range</th><th>Peak RSS</th></tr></thead><tbody id="speedRows"></tbody></table></div>
+  <p class="small" id="speedCaption"></p>
+  <details><summary>Show all timed pairs</summary>
+   <div class="tableWrap"><table class="trials"><thead><tr><th>Pair</th><th>First</th><th>HemaTrain</th><th id="baseline">PyTorch</th><th>Ratio</th></tr></thead><tbody id="allSpeed"></tbody></table></div>
+  </details>
+ </div>
+ <div class="source"><p class="small">RSS is the median peak resident memory of the largest worker, including startup. It excludes the controller and other ranks. Each process used one thread. Higher throughput is better.</p><a id="speedData">Paired traces ↗</a></div>
+ <p class="limitation" id="warning"></p>
+ <div class="source"><a href="../benchmarks/results/cpu-ddp-rejected.json">Rejected comparison ↗</a><a href="../benchmarks/results/objectives.json">Single-process replay ↗</a></div>
+ <details><summary>Test one full epoch of BANKING77 training queries</summary>
+  <p class="small">Each study pairs the two-rank 135M trainer with a separate reference. The first eight steps warm up the processes. The next 40 steps measure 320 supervised target tokens. We check all 48 losses before accepting any timings.</p>
+  <div class="tableWrap"><table><thead><tr><th>Trainer</th><th>HemaTrain</th><th>Reference</th><th>HemaTrain faster</th><th>Max loss gap</th></tr></thead><tbody id="publicSpeed"></tbody></table></div>
+  <p class="small">Medians in target tokens/s. Compare speeds within rows. The shared-loss run replaces TRL’s fused loss and token metrics with HemaTrain’s cross entropy. It isolates training-loop overhead and cannot establish standard TRL speed.</p>
+  <p class="small"><span id="publicDrift"></span> <a href="../benchmarks/results/public-objectives.json">Replay ↗</a></p>
+ </details>
+ <details><summary>Compare three ways to generate GRPO rollouts</summary>
+  <p id="promptBudget"></p>
+  <div class="tableWrap"><table><thead><tr><th>Generation path</th><th>Valid tokens/s</th></tr></thead><tbody id="rolloutRates"></tbody></table></div>
+  <p class="small" id="probabilityCheck"></p>
+  <p class="small">The timer includes sampling, text decoding and reward calculation. It excludes the model load, reference scoring and policy updates. <a href="../benchmarks/results/rollout.json">All six orders ↗</a></p>
+ </details>
+ <details><summary>Measure the native Blood indexer separately</summary>
+  <p id="indexCheck"></p>
+  <p class="small">Both paths read identical warm-cache files. The native timer includes child startup, piping and spooling. Each path hashes all input bytes. Tokenization and model compute are outside this test. <a href="../benchmarks/results/index.json">All six pairs ↗</a></p>
+ </details>
+</section>
+<section id="faults">
+ <div class="sectionHead">
+  <div><span class="number">04 &nbsp; / &nbsp; Recovery</span><h2>What changed after restart?</h2></div>
+  <p>With the same layout, all eight CPU jobs reproduced their uninterrupted state. With fewer workers, the cursor and batch survive but the optimization path can change. The two-VM policy run reset local AdamW and retained outer momentum.</p>
+ </div>
+ <div class="panes">
+  <div class="surface">
+   <h3>Process killed · same layout</h3>
+   <div class="tableWrap"><table><thead><tr><th>Strategy</th><th>Mode</th><th>Ranks</th><th>Ready in</th></tr></thead><tbody id="replays"></tbody></table></div>
+   <p class="small">Exact match on adapter, optimizer, random state, cursor, export and loss trace. One injected failure per run.</p>
+  </div>
+  <div class="surface">
+   <h3>SSH peer lost · Linux containers</h3>
+   <div class="tableWrap"><table><thead><tr><th>Strategy</th><th>Phase</th><th>Ranks</th><th>Ready in</th></tr></thead><tbody id="drills"></tbody></table></div>
+   <p class="small">Four-rank jobs replaced a host with a spare. FSDP shrank to one rank. The shared Docker volume stayed up.</p>
+   <details><summary>What if the controller disappears?</summary>
+    <p class="small" id="controller"></p>
+    <a href="../benchmarks/results/linux-controller.json">Controller loss record ↗</a>
+   </details>
+   <details><summary>Why was the VM recovery slower?</summary>
+    <p class="small">The separate-kernel experiment used an NFS server with a 90-second lease. The surviving client waited for the writer lock. A different shared mount failed the cross-guest lock check before training.</p>
+   </details>
+  </div>
+ </div>
+ <div class="source"><p class="small">Time runs from requesting the stop to the next ready event. Each timing covers a single fault injection.</p><a href="vm-lab.md">VM procedure ↗</a></div>
+ <details><summary>Check numerical agreement with references</summary>
+  <div class="tableWrap"><table><thead><tr><th>Test</th><th>Reference</th><th>Max absolute adapter difference</th></tr></thead><tbody id="numerics"></tbody></table></div>
+  <p class="small">The resize tests resume twice, after updates two and four, with the same global batch. The reference uses one worker for all six updates. Data order and valid token counts must also match.</p>
+ </details>
+</section>
+<footer><span>HemaTrain &nbsp; · &nbsp; CPU release candidate &nbsp; · &nbsp; Offline report</span><a href="../benchmarks/README.md">Methods and limitations ↗</a><a href="research.md">Research notes ↗</a></footer>
+</div>
+</main>
+<script>
+"use strict";
+const data = __MEASUREMENTS__;
+const el = id => document.getElementById(id);
+const state = {size:"smollm2", net:"limited", budget:"banking", speed:"plain"};
+const fmt = (n, places=1) => n.toLocaleString("en-US",{minimumFractionDigits:places,maximumFractionDigits:places});
+const link = (name, label) => '<a href="../benchmarks/results/' + name + '.json">' + label + '</a>';
+const row = cells => "<tr>" + cells.map(x => "<td>" + x + "</td>").join("") + "</tr>";
+const bar = (value, max, color) => '<div aria-hidden="true" class="track"><div class="fill ' + color +
+    '" style="width:' + (max ? 100*value/max : 0) + '%"></div></div>';
+const tier = ["ddp","diloco","grpo","grpo_diloco"];
+const names = {base:"Base model",ddp:"DDP · SFT",diloco:"DiLoCo · SFT",grpo:"DDP · GRPO",grpo_diloco:"DiLoCo · GRPO"};
+const bankTier=["base","ddp","fp16","diloco","diloco_lower","grpo","grpo_diloco"];
+const bankNames={...names,fp16:"DDP · SFT · FP16",diloco:"DiLoCo · SFT · 0.7",diloco_lower:"DiLoCo · SFT · 0.2"};
+const strategies = {ddp:"DDP",fp16:"DDP · FP16",fsdp:"FSDP",hsdp:"HSDP",diloco:"DiLoCo"};
+function network(){
+ const name = state.size+"-"+state.net;
+ const values = data.network[name], trial = Number(el("trial").value);
+ const a = values.ddp[trial], b = values.diloco[trial];
+ el("networkTitle").textContent = state.net === "limited" ? "5 Mbit/s and 20 ms added per egress" : "Unshaped virtual network";
+ const metrics = [
+  ["tx_bytes","Traffic sent","Whole run · both peers",n=>fmt(n/1e6,2)+" MB"],
+  ["training_seconds","Training time","Updates and checkpoints",n=>fmt(n,2)+" s"],
+  ["elapsed_seconds","Job time","Launcher to completion",n=>fmt(n,2)+" s"]
+ ];
+ el("traffic").innerHTML = metrics.map(([field,label,context,format])=>{
+  const scale = Math.max(a[field],b[field]);
+  const item = (v,kind,title) => '<div class="measure"><span>'+title+'</span><strong>'+format(v[field])+'</strong></div>'+bar(v[field],scale,kind);
+  return '<div class="metric"><h3>'+label+'</h3><div class="desc">'+context+'</div>'+item(a,"ddp","DDP")+item(b,"diloco","DiLoCo")+'</div>';
+ }).join("");
+ const diff = (1-b.tx_bytes/a.tx_bytes)*100;
+ el("change").textContent = "DiLoCo sent " + fmt(Math.abs(diff)) + (diff>=0 ? "% fewer bytes" : "% more bytes");
+ el("heldout").textContent = "Held-out loss · DDP "+fmt(a.evaluation_loss,3)+" / DiLoCo "+fmt(b.evaluation_loss,3)+
+   (state.size==="smollm2" ? " · Exact "+a.exact_with_eos+" vs "+b.exact_with_eos+" of 24" : " · 8 copy prompts");
+ el("networkData").href="../benchmarks/results/"+name+".json";
+ el("checkpointTime").textContent = "Time inside three checkpoints · DDP "+fmt(a.checkpoint_seconds,2)+
+   " s / DiLoCo "+fmt(b.checkpoint_seconds,2)+" s. These seconds are included in training time. DiLoCo collects optimizer state from each replica.";
+}
+function quality(){
+ const bank=state.budget==="banking", total=bank?160:24;
+ const seed=el("seed").value, group=bank?data.banking:data.quality[state.budget];
+ const labels=bank?bankNames:names;
+ el("qualityChart").classList.toggle("public",bank);
+ el("qualityData").href="../benchmarks/results/"+(bank?"banking":"pretrained")+".json";
+ el("qualityCaption").textContent=(bank?"Four intents · 160 test queries. DiLoCo SFT labels show the outer learning rate. ":"24 synthetic test tickets. ")+
+   "Both GRPO runs start from DDP SFT and sample 128 completions. DiLoCo synchronizes every four SFT steps or two GRPO batches.";
+ const score = k => seed==="0" ? Object.values(group).map(x=>x[k][0]).sort((a,b)=>a-b)[1] : group[seed][k][0];
+ el("qualityChart").innerHTML = (bank?bankTier:["base", ...tier]).map(k=>{
+   const n = score(k);
+   return '<div class="qrow"><span>'+labels[k]+'</span><div class="track" aria-hidden="true"><div class="fill '+
+     (k.includes("diloco")?"diloco":"ddp")+'" style="--cell:'+(100/Math.max(1,n))+'%;width:'+(100*n/total)+'%"></div></div><strong>'+n+' / '+total+'</strong></div>';
+ }).join("");
+ const delta = score("grpo")-score("ddp");
+ el("qualityTitle").textContent = "DDP · "+score("ddp")+" → "+score("grpo")+" correct";
+ el("qualityDetail").textContent = "After eight GRPO batches, "+(seed==="0"?"the median DDP score ":"the DDP score ")+(delta===0?"stayed the same.":(delta>0?"rose":"fell")+" by "+Math.abs(delta)+".")+
+   " DiLoCo GRPO scored "+score("grpo_diloco")+" out of "+total+(seed==="0"?" at the median.":" for this seed.");
+}
+function speed(){
+ const small = state.speed==="tiny", plain=state.speed==="plain", zero=state.speed==="zero", record = data.speed[state.speed];
+ const title=plain?"PyTorch DDP":zero?"ZeRO-2":"TRL";
+ el("baseline").textContent=title;
+ el("cpuTitle").textContent = small ? "Tiny copy task · 100 timed steps" : (plain||zero)?"SmolLM2 · 40 timed steps":"SmolLM2 · 8 timed steps in epoch one";
+ el("pairedCheck").textContent = record.count+" pairs checked";
+ const pair = [record.hematrain,plain?record.torch:zero?record.deepspeed:record.trl];
+ const f = n=>fmt(n,small ? 0 : 1);
+ el("speedRows").innerHTML = pair.map((r,i)=>row(["<b>"+(i?title:"HemaTrain")+"</b>",f(r.tokens_per_second),f(Math.min(...r.trials))+" – "+f(Math.max(...r.trials)),fmt(r.peak_rss_bytes/1048576,0)+" MiB"])).join("");
+ el("speedCaption").textContent = (small?"12 warmup updates, 26,400 timed target tokens.":(plain||zero)?"8 warmup updates, 320 timed target tokens. Both trainers project only target positions.":"8 warmup updates, 64 timed target tokens. This shorter window was measured after the 48-step rejection.")+
+    " Maximum absolute loss gap "+record.max_gap.toExponential(2)+".";
+ el("allSpeed").innerHTML=record.hematrain.trials.map((a,i)=>{
+   const b=pair[1].trials[i];
+   return row([i+1,i%2?title:"HemaTrain",f(a),f(b),fmt(a/b,2)+"×"]);
+ }).join("");
+ el("speedData").href="../benchmarks/results/"+(small?"cpu":plain?"cpu-torch":zero?"cpu-zero":"cpu-ddp")+".json";
+}
+function recovery(){
+ const r = data.recovery;
+ el("controller").textContent = "We killed the controller container during DDP. By "+fmt(r.controller.idle_seconds,2)+" s, both peers had stopped training and the lock was free. An explicit relaunch restored step "+r.controller.recovered_step+" at "+fmt(r.controller.restart_seconds,2)+" s and finished SFT and GRPO. The test closed the connections. Network partitions can behave differently.";
+ el("recoveryTime").textContent = fmt(r.vm.restart_seconds,2)+" s from power-off request to ready";
+ el("replays").innerHTML=r.replays.map(([key,method,phase,n,t])=>row([link("replay-"+key,strategies[method]),phase.toUpperCase(),n,fmt(t,2)+" s"])).join("");
+ el("drills").innerHTML=r.drills.map(([key,method,phase,n,m,t])=>row([link(key,strategies[method]),phase.toUpperCase(),n+" → "+m,fmt(t,2)+" s"])).join("");
+ const tests = [["ddp2","DDP · 2"],["fsdp2","FSDP · 2"],["hsdp4","HSDP · 4"],["diloco-parity","DiLoCo · SFT"],["grpo-diloco-parity","DiLoCo · GRPO"]];
+ tests.push(["resize-ddp2","DDP · 2 → 1 → 2"],["resize-fsdp2","FSDP · 2 → 1 → 2"],["resize-hsdp4","HSDP · 4 → 2 → 4"]);
+ el("numerics").innerHTML = tests.map(([id,label],i)=>row([link(id.startsWith("resize")?"resize":i<3?"parity":id,label),id.endsWith("-parity")?"Local AdamW + outer SGD":"One rank",data.parity[id].toExponential(3)])).join("");
+}
+for(const group of document.querySelectorAll("[data-choice]")){
+ const key = group.dataset.choice;
+ group.addEventListener("click", e=>{
+  if(!e.target.matches("button")) return;
+  state[key]=e.target.value;
+  for(const b of group.querySelectorAll("button")) b.setAttribute("aria-pressed",String(b===e.target));
+  if(key==="budget") quality(); else if(key==="speed") speed(); else network();
+ });
+}
+el("trial").addEventListener("change",network);
+el("seed").addEventListener("change",quality);
+el("promptBudget").textContent = "One CPU thread, SmolLM2, prompts of "+data.rollout.lengths.join(" and ")+" tokens. Four completions per prompt, 12 decode steps. Medians across six orders.";
+el("rolloutRates").innerHTML = [["prefix","Recompute full prefix"],["cache","Reuse KV cache"],["shared","Reuse KV cache and share prompt prefill"]].map(([k,name])=>row([name,fmt(data.rollout.rates[k])])).join("");
+el("probabilityCheck").textContent = "Tokens and masks matched in all trials. The warmup also compared full next-token distributions on live rows. Maximum total variation was "+data.rollout.max_tv.toExponential(2)+".";
+el("publicSpeed").innerHTML=[["torch","PyTorch DDP"],["deepspeed","ZeRO-2"],["trl","TRL · standard loss"],["trl-shared","TRL · shared loss"]].map(([kind,name])=>{
+ const record=data.public_speed[kind], failed=record.rejected;
+ return row([link(record.file,name),failed?"Rejected":fmt(record.native,2),failed?"—":fmt(record.reference,2),failed?"—":record.wins+" / 6",record.gap.toExponential(2)]);
+}).join("");
+el("publicDrift").textContent="We withheld the standard TRL timings after "+data.public_drift.mismatches.length+" loss mismatches. A single-process replay reproduced both traces. The largest gap at identical weights was "+fmt(data.public_drift.fixed,6)+".";
+el("warning").textContent = "No 48-step TRL speed claim on synthetic tickets. The original two-rank 135M run missed the loss tolerance at "+data.drift.mismatches.length+
+ " updates. A single-process replay reproduced both loss traces exactly. The maximum gap was "+fmt(data.drift.gap,6)+" across trajectories and "+fmt(data.drift.fixed,6)+" at identical weights.";
+el("bankScores").innerHTML=bankTier.map(k=>row([bankNames[k],...[42,43,44].map(seed=>{
+ const [count,nll]=data.banking[seed][k];
+ return count+" · "+fmt(nll,3);
+})])).join("");
+el("allQuality").innerHTML=Object.entries(data.quality).map(([budget,group])=>Object.entries(group).map(([seed,results])=>
+ row([budget,seed,...tier.map(k=>results[k][0]+" · "+fmt(results[k][1],3))])).join("")).join("");
+el("compression").innerHTML=["ddp","fp16"].map(k=>{
+ const r=data.compression.network[k][0];
+ return row([k==="ddp"?"FP32":"FP16",fmt(r.tx_bytes/1e6,2)+" MB",fmt(r.training_seconds,2)+" s",fmt(r.elapsed_seconds,2)+" s",fmt(r.evaluation_loss,3),r.exact_with_eos+" / 24"]);
+}).join("");
+el("intervals").innerHTML=row(["DDP","—",144,...[42,43,44].map(seed=>data.quality["144"][seed].ddp[0])])+
+ row(["DDP · FP16","—",144,...[42,43,44].map(seed=>data.compression.quality[seed])])+
+ data.windows.map(([width,rate,scores])=>row(["DiLoCo · "+width,rate,144/width,...[42,43,44].map(seed=>scores[seed])])).join("");
+el("indexCheck").textContent = "Across four JSONL shards (" + fmt(data.index.mib) + " MiB), the median rate was " +
+ fmt(data.index.blood) + " MiB/s with Blood and " + fmt(data.index.python) + " MiB/s with Python. Both returned the same fingerprint and every boundary for " +
+ fmt(data.index.rows,0) + " records.";
+recovery(); network(); quality(); speed();
+</script>
+</body>
+</html>

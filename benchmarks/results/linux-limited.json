@@ -1,0 +1,277 @@
+{
+  "topology": "isolated Linux containers on one Docker host",
+  "egress_discipline": [
+    "qdisc netem 8003: root refcnt 5 limit 1000 delay 20ms rate 5Mbit",
+    "qdisc netem 8004: root refcnt 5 limit 1000 delay 20ms rate 5Mbit"
+  ],
+  "worker": "hematrain-0.1.0rc1-py3-none-any.whl",
+  "communication": {
+    "settings": {
+      "trials": 3,
+      "workers_per_host": 1,
+      "hosts": 2,
+      "model": "tiny",
+      "revision": null,
+      "dataset": "examples/compare/train.jsonl",
+      "held_out": [
+        10,
+        21,
+        32,
+        43,
+        54,
+        65,
+        76,
+        87
+      ],
+      "global_batch": 4,
+      "micro_batch": 1,
+      "steps": 48,
+      "checkpoint_every": 16,
+      "lora_rank": 32,
+      "lora_alpha": 64,
+      "local_steps": 4,
+      "outer_lr": 0.7,
+      "outer_momentum": 0.9,
+      "lr": 0.002,
+      "seed": 42,
+      "targets": [
+        "q_proj",
+        "v_proj",
+        "lm_head"
+      ]
+    },
+    "measurement": "Whole-run eth0 counters include SSH, Gloo and other interface traffic. The shared checkpoint volume is local. Logical tensor bytes exclude metrics and protocol overhead and are not wire bytes. Evaluation uses eight synthetic held-out copy prompts outside the timed run.",
+    "median": {
+      "ddp": {
+        "elapsed_seconds": 20.221392041999934,
+        "training_seconds": 15.798628243000167,
+        "checkpoint_seconds": 0.32593611299944314,
+        "peak_rss_bytes": 413970432,
+        "tokens_per_second": 36.458861563199704,
+        "final_training_loss": 2.083841562271118,
+        "evaluation_loss": 2.0725917418797812,
+        "tx_bytes": 8173760,
+        "rx_bytes": 8145222,
+        "logical_tensor_bytes_per_participant": 3760128
+      },
+      "diloco": {
+        "elapsed_seconds": 10.205276917000447,
+        "training_seconds": 5.425658458999806,
+        "checkpoint_seconds": 1.2684946009999294,
+        "peak_rss_bytes": 416272384,
+        "tokens_per_second": 106.16222977407665,
+        "final_training_loss": 2.24365396797657,
+        "evaluation_loss": 2.2657968997955322,
+        "tx_bytes": 2595160,
+        "rx_bytes": 2586512,
+        "logical_tensor_bytes_per_participant": 940032
+      }
+    },
+    "runs": [
+      {
+        "trial": 1,
+        "strategy": "ddp",
+        "checkpoint_seconds": 0.32593611299944314,
+        "checkpoint_times": [
+          0.10409533299980467,
+          0.11085819599975366,
+          0.11098258399988481
+        ],
+        "peak_rss_bytes": 414838784,
+        "elapsed_seconds": 23.032599874997686,
+        "training_seconds": 15.661718326000027,
+        "tokens": 576,
+        "samples": 192,
+        "tokens_per_second": 36.77757369980164,
+        "final_training_loss": 2.083841562271118,
+        "evaluation_loss": 2.0725917418797812,
+        "evaluation_tokens": 24,
+        "trainable_parameters": 19584,
+        "synchronizations": 48,
+        "logical_tensor_bytes_per_participant": 3760128,
+        "peer_interface_bytes": [
+          {
+            "tx": 4094442,
+            "rx": 4078048
+          },
+          {
+            "tx": 4081622,
+            "rx": 4069720
+          }
+        ],
+        "tx_bytes": 8176064,
+        "rx_bytes": 8147768
+      },
+      {
+        "trial": 1,
+        "strategy": "diloco",
+        "checkpoint_seconds": 1.2473805930003437,
+        "checkpoint_times": [
+          0.41659172400022726,
+          0.41958572499970614,
+          0.41120314400041025
+        ],
+        "peak_rss_bytes": 416546816,
+        "elapsed_seconds": 10.802831000000879,
+        "training_seconds": 5.307266704000085,
+        "tokens": 576,
+        "samples": 192,
+        "tokens_per_second": 108.53044177445784,
+        "final_training_loss": 2.24365396797657,
+        "evaluation_loss": 2.2657968997955322,
+        "evaluation_tokens": 24,
+        "trainable_parameters": 19584,
+        "synchronizations": 12,
+        "logical_tensor_bytes_per_participant": 940032,
+        "peer_interface_bytes": [
+          {
+            "tx": 1065962,
+            "rx": 1528952
+          },
+          {
+            "tx": 1528836,
+            "rx": 1057286
+          }
+        ],
+        "tx_bytes": 2594798,
+        "rx_bytes": 2586238
+      },
+      {
+        "trial": 2,
+        "strategy": "diloco",
+        "checkpoint_seconds": 1.277920365999762,
+        "checkpoint_times": [
+          0.429407509000157,
+          0.41977648899955966,
+          0.42873636800004533
+        ],
+        "peak_rss_bytes": 416272384,
+        "elapsed_seconds": 10.205276917000447,
+        "training_seconds": 5.444930655000007,
+        "tokens": 576,
+        "samples": 192,
+        "tokens_per_second": 105.78647121448037,
+        "final_training_loss": 2.24365396797657,
+        "evaluation_loss": 2.2657968997955322,
+        "evaluation_tokens": 24,
+        "trainable_parameters": 19584,
+        "synchronizations": 12,
+        "logical_tensor_bytes_per_participant": 940032,
+        "peer_interface_bytes": [
+          {
+            "tx": 1065992,
+            "rx": 1528566
+          },
+          {
+            "tx": 1529168,
+            "rx": 1057946
+          }
+        ],
+        "tx_bytes": 2595160,
+        "rx_bytes": 2586512
+      },
+      {
+        "trial": 2,
+        "strategy": "ddp",
+        "checkpoint_seconds": 0.33489823099989735,
+        "checkpoint_times": [
+          0.1176089939999656,
+          0.10391257599985693,
+          0.11337666100007482
+        ],
+        "peak_rss_bytes": 413970432,
+        "elapsed_seconds": 20.221392041999934,
+        "training_seconds": 15.809518779999962,
+        "tokens": 576,
+        "samples": 192,
+        "tokens_per_second": 36.43374653051909,
+        "final_training_loss": 2.083841562271118,
+        "evaluation_loss": 2.0725917418797812,
+        "evaluation_tokens": 24,
+        "trainable_parameters": 19584,
+        "synchronizations": 48,
+        "logical_tensor_bytes_per_participant": 3760128,
+        "peer_interface_bytes": [
+          {
+            "tx": 4094148,
+            "rx": 4076880
+          },
+          {
+            "tx": 4079612,
+            "rx": 4068342
+          }
+        ],
+        "tx_bytes": 8173760,
+        "rx_bytes": 8145222
+      },
+      {
+        "trial": 3,
+        "strategy": "ddp",
+        "checkpoint_seconds": 0.31919641400008913,
+        "checkpoint_times": [
+          0.11359315000026982,
+          0.10664911699996082,
+          0.0989541469998585
+        ],
+        "peak_rss_bytes": 413843456,
+        "elapsed_seconds": 20.196703707999404,
+        "training_seconds": 15.798628243000167,
+        "tokens": 576,
+        "samples": 192,
+        "tokens_per_second": 36.458861563199704,
+        "final_training_loss": 2.083841562271118,
+        "evaluation_loss": 2.0725917418797812,
+        "evaluation_tokens": 24,
+        "trainable_parameters": 19584,
+        "synchronizations": 48,
+        "logical_tensor_bytes_per_participant": 3760128,
+        "peer_interface_bytes": [
+          {
+            "tx": 4093480,
+            "rx": 4075886
+          },
+          {
+            "tx": 4078886,
+            "rx": 4067880
+          }
+        ],
+        "tx_bytes": 8172366,
+        "rx_bytes": 8143766
+      },
+      {
+        "trial": 3,
+        "strategy": "diloco",
+        "checkpoint_seconds": 1.2684946009999294,
+        "checkpoint_times": [
+          0.4320725930001572,
+          0.424518469999839,
+          0.4119035379999332
+        ],
+        "peak_rss_bytes": 415604736,
+        "elapsed_seconds": 9.939869833997363,
+        "training_seconds": 5.425658458999806,
+        "tokens": 576,
+        "samples": 192,
+        "tokens_per_second": 106.16222977407665,
+        "final_training_loss": 2.24365396797657,
+        "evaluation_loss": 2.2657968997955322,
+        "evaluation_tokens": 24,
+        "trainable_parameters": 19584,
+        "synchronizations": 12,
+        "logical_tensor_bytes_per_participant": 940032,
+        "peer_interface_bytes": [
+          {
+            "tx": 1066354,
+            "rx": 1529028
+          },
+          {
+            "tx": 1529364,
+            "rx": 1058102
+          }
+        ],
+        "tx_bytes": 2595718,
+        "rx_bytes": 2587130
+      }
+    ]
+  }
+}

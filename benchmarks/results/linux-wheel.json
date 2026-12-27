@@ -1,0 +1,157 @@
+{
+  "topology": "isolated Linux containers on one Docker host",
+  "strategy": "fsdp",
+  "spare": false,
+  "workers_per_host": 1,
+  "async_checkpoint": true,
+  "worker": "hematrain-0.1.0rc1-py3-none-any.whl",
+  "loss_phase": "sft",
+  "probe": {
+    "elapsed_seconds": 2.5119,
+    "events": [
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 4,
+        "median_ms": 0.27147500031787786,
+        "worst_ms": 0.4060359997311025,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 4,
+        "median_ms": 0.25382900048498414,
+        "worst_ms": 0.49682600001688115,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 1048576,
+        "median_ms": 0.5485744995894493,
+        "worst_ms": 0.8415700003752136,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 1048576,
+        "median_ms": 0.6109910000304808,
+        "worst_ms": 1.7035990003932966,
+        "trials": 6
+      }
+    ]
+  },
+  "observed_step_at_loss": 5,
+  "durable_step_at_loss": 4,
+  "restart_seconds": 3.6403,
+  "recovered_step": 4,
+  "recovered_world": 1,
+  "sft": {
+    "elapsed_seconds": 8.0464,
+    "events": [
+      {
+        "event": "ready",
+        "attempt": 0,
+        "step": 0,
+        "cursor": {
+          "epoch": 0,
+          "position": 0
+        },
+        "world": 2,
+        "mode": "sft",
+        "strategy": "fsdp",
+        "gradient_compression": "none",
+        "replicas": 1,
+        "replica_workers": 2,
+        "global_batch": 4,
+        "fingerprint": "440645ab6b43ebe20ee07a6dbdabb851efe022ffc7350fbf496a9ca87e0c8b8c",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 91744
+      },
+      {
+        "event": "ready",
+        "attempt": 1,
+        "step": 4,
+        "cursor": {
+          "epoch": 0,
+          "position": 16
+        },
+        "world": 1,
+        "mode": "sft",
+        "strategy": "fsdp",
+        "gradient_compression": "none",
+        "replicas": 1,
+        "replica_workers": 1,
+        "global_batch": 4,
+        "fingerprint": "440645ab6b43ebe20ee07a6dbdabb851efe022ffc7350fbf496a9ca87e0c8b8c",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 91744
+      },
+      {
+        "event": "done",
+        "step": 24,
+        "resumed_from": 4,
+        "adapter": "/shared/copy/adapter-000000000024",
+        "seconds": 0.31099884299965197,
+        "tokens": 160,
+        "tokens_per_second": 514.4713673426079,
+        "samples": 80,
+        "final_loss": 0.7224512100219727,
+        "peak_rss_bytes": 417935360,
+        "peak_cuda_bytes": 0
+      }
+    ]
+  },
+  "grpo": {
+    "elapsed_seconds": 3.5662,
+    "events": [
+      {
+        "event": "ready",
+        "attempt": 0,
+        "step": 0,
+        "cursor": {
+          "epoch": 0,
+          "position": 0
+        },
+        "world": 1,
+        "mode": "grpo",
+        "strategy": "fsdp",
+        "gradient_compression": "none",
+        "replicas": 1,
+        "replica_workers": 1,
+        "global_batch": 4,
+        "fingerprint": "b184d1e7f47e402fbd4d9763ffa3c7e9eea5bf3d6c4f295be623050bb9308218",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 96640
+      },
+      {
+        "event": "done",
+        "step": 12,
+        "resumed_from": 0,
+        "adapter": "/shared/policy/adapter-000000000012",
+        "seconds": 0.6460563979999279,
+        "tokens": 384,
+        "tokens_per_second": 594.3753535895528,
+        "samples": 48,
+        "final_loss": -0.014018996618688107,
+        "peak_rss_bytes": 423718912,
+        "peak_cuda_bytes": 0
+      }
+    ]
+  },
+  "grpo_nonzero_reports": 12,
+  "grpo_total_reports": 12
+}

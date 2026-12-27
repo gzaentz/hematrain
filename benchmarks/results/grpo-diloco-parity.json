@@ -1,0 +1,40 @@
+{
+  "passed": true,
+  "device": "cpu",
+  "mode": "grpo",
+  "steps": 6,
+  "local_steps": 2,
+  "outer_lr": 0.7,
+  "outer_momentum": 0.9,
+  "atol": 2e-06,
+  "rtol": 0.0002,
+  "oracle": {
+    "local_endpoint_max_differences": [
+      0.008015334606170654,
+      0.005615397356450558,
+      0.004698365926742554
+    ],
+    "initial_to_final_max_change": 0.02101650834083557,
+    "informative_groups": 20,
+    "checked_full_vocabulary_projection": true,
+    "rollout_batches_per_rank": 6,
+    "policy_updates_per_batch": 2
+  },
+  "checkpoints": [
+    {
+      "step": 2,
+      "passed": true,
+      "max_adapter_abs_diff": 2.9802322387695312e-08
+    },
+    {
+      "step": 4,
+      "passed": true,
+      "max_adapter_abs_diff": 4.470348358154297e-08
+    },
+    {
+      "step": 6,
+      "passed": true,
+      "max_adapter_abs_diff": 7.450580596923828e-08
+    }
+  ]
+}

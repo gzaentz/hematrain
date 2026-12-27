@@ -1,0 +1,36 @@
+{
+  "mode": "sft",
+  "strategy": "fsdp",
+  "gradient_compression": "none",
+  "world": 2,
+  "replica_workers": 2,
+  "signal": "SIGKILL",
+  "after_step": 5,
+  "async_checkpoint": true,
+  "resumed_step": 4,
+  "restart_seconds": 6.0896,
+  "final_step": 12,
+  "adapter_tensors": 10,
+  "losses": [
+    4.654719829559326,
+    4.42821741104126,
+    4.144603729248047,
+    3.8234896659851074,
+    3.2550201416015625,
+    2.6583805084228516,
+    2.072674036026001,
+    1.7559683322906494,
+    1.5968643426895142,
+    1.4991899728775024,
+    1.2798206806182861,
+    1.3843250274658203
+  ],
+  "exact_match": [
+    "adapter",
+    "optimizer",
+    "rng",
+    "data_cursor",
+    "export",
+    "losses"
+  ]
+}

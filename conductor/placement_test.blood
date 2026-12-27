@@ -1,0 +1,103 @@
+namespace conductor
+
+fn sample() -> Cluster {
+    Cluster {
+        nodes: [
+            Node { host: "ant", address: "10.1.0.1" },
+            Node { host: "bee", address: "10.1.0.2" },
+            Node { host: "cat", address: "10.1.0.3" },
+            Node { host: "dog", address: "10.1.0.4" },
+        ],
+        workers: 2, target_nodes: 3, min_nodes: 1, global_batch: 24,
+        micro_batch: 2, retries: 3, port: 25000,
+    }
+}
+
+test "replacement host precedes shrinking, with a fresh rendezvous" {
+    let c = sample()
+    if place(c, ["ant"], 1) is .Some(p) {
+        assert p.master == "10.1.0.2"
+        assert p.port == 25001
+        assert p.nodes[2].host == "dog"
+        assert p.accumulate == 2
+        assert p.world == 6
+        assert decide(p, 0, c.retries) is .Finish
+        assert decide(p, 2, c.retries) is .Stop
+        assert decide(p, 20, c.retries) is .Retry
+        assert decide(p, 34, c.retries) is .Evict { .. }
+        assert decide(p, 35, c.retries) is .Stop
+        assert decide(p, 96, c.retries) is .Stalled { .. }
+        assert decide(p, 98, c.retries) is .Stalled { .. }
+        assert decide(p, 99, c.retries) is .Stop
+        assert decide(p, 20, 1) is .Stop
+    } else { assert false }
+}
+
+test "skip inexact intermediate world and respect minimum" {
+    let c = sample()
+    c.global_batch = 12
+    if place(c, ["bee", "dog"], 2) is .Some(p) {
+        assert p.world == 2
+        assert p.accumulate == 3
+    } else { assert false }
+    c.min_nodes = 2
+    assert place(c, ["bee", "dog"], 2) is .None
+}
+
+test "exhaustive membership and batch conservation" {
+    for bits in 0..16 {
+        let c = sample()
+        let lost = Vec.new<str>()
+        for i in 0..4 {
+            if (bits >> i) & 1 == 1 { lost.push(c.nodes[i].host.clone()) }
+        }
+        for batch in 1..97 {
+            c.global_batch = batch
+            if place(c, lost, 0) is .Some(p) {
+                assert p.world * p.micro_batch * p.accumulate == batch
+                assert p.world == p.nodes.len() * c.workers
+                assert p.nodes.len() >= c.min_nodes
+                assert p.nodes.len() <= c.target_nodes
+                for node in p.nodes { assert !lost.contains(node.host) }
+            } else {
+                assert batch % 12 != 0 || lost.len() == 4
+            }
+        }
+    }
+}
+
+test "invalid jobs fail closed" {
+    let c = sample()
+    assert place(c, [], 4) is .None
+    c.port = 65533
+    assert validate(c) != ""
+    c.port = 20001
+    c.workers = 0
+    assert place(c, [], 0) is .None
+    c.workers = 2
+    c.nodes[1].address = "10.1.0.1"
+    assert validate(c) != ""
+}
+
+test "replica groups never cross a host or change size after a failure" {
+    let c = sample()
+    c.workers = 4
+    c.replica_workers = 3
+    assert validate(c) != ""
+    c.replica_workers = 2
+    if place(c, [], 0) is .Some(p) {
+        assert p.replicas == 6
+        assert p.replica_workers == 2
+        assert p.world == p.replicas * p.replica_workers
+    } else { assert false }
+    if place(c, ["ant", "bee"], 2) is .Some(p) {
+        assert p.replicas == 2
+        assert p.replica_workers == 2
+        assert p.accumulate == 3
+    } else { assert false }
+    c.replica_workers = 0
+    if place(c, [], 0) is .Some(p) {
+        assert p.replicas == c.target_nodes
+        assert p.replica_workers == c.workers
+    } else { assert false }
+}

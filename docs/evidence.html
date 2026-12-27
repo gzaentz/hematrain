@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>HemaTrain · Training under interruption</title>
+<style>
+:root{--ink:#101f2d;--muted:#4c6072;--rule:#d1dae0;--blue:#2554bf;--teal:#007467;--coral:#f87958;--paper:#fbfcfa;--light:#edf2f4;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+a{color:var(--blue);text-underline-offset:.22em}
+button,select{cursor:pointer;color:inherit;background:transparent;font:inherit}
+button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #cb7415;outline-offset:4px}
+h1,h2,h3,p{margin:0}
+h1,h2{font-weight:650;letter-spacing:-.045em;line-height:1.07;text-wrap:balance}
+h1{font-size:clamp(40px,4.5vw,64px)}
+h2{font-size:clamp(29px,3.1vw,42px)}
+h3{font-size:19px;letter-spacing:-.02em}
+small,.small,figcaption{font-size:14px;color:var(--muted)}
+.wrap{width:min(1136px,90%);margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:22px;min-height:78px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:740;font-size:23px;letter-spacing:-.055em}
+.brand svg{width:28px;height:28px}
+.tag{margin-left:5px;border:1px solid #c7d2db;color:var(--muted);padding:3px 7px;border-radius:4px;font:11px var(--mono);letter-spacing:.01em}
+nav{display:flex;gap:24px;flex-wrap:wrap}
+nav a{font-size:14px;font-weight:550;color:var(--ink);text-decoration:none}
+nav a:hover{text-decoration:underline}
+.hero{background:var(--ink);color:white}
+.hero .wrap{display:grid;grid-template-columns:.97fr 1.03fr;gap:6%;align-items:center;padding:62px 0 54px}
+.eyebrow,.number{font:600 12px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.09em}
+.eyebrow{color:#7ae3c6;margin-bottom:20px}
+.hero p{font-size:17px;color:#c3d3dc;max-width:49ch;margin-top:22px}
+.hero a{color:#cbf0e3;font-size:14px}
+.path{margin:0;border:1px solid #395060;border-radius:12px;overflow:hidden;background:#152b39}
+.path svg{display:block;width:100%;height:auto}
+.path text{font-family:var(--mono);font-size:13px;fill:#cfdee8}
+.path .bold{fill:white;font-weight:650;font-size:15px}
+.path .signal{fill:#84e6c8}
+.path .fault{fill:#ff9c7e}
+.path figcaption{border-top:1px solid #395060;padding:15px 20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;color:#cfdee8}
+.strip{background:#e6eeef;border-bottom:1px solid var(--rule)}
+.strip .wrap{display:flex;align-items:baseline;gap:15px;padding:15px 0;color:#294756;font-size:14px}
+.strip b{white-space:nowrap;font:600 12px var(--mono);text-transform:uppercase;letter-spacing:.06em}
+section{padding:55px 0 56px;border-bottom:1px solid var(--rule);scroll-margin:20px}
+.sectionHead{display:grid;grid-template-columns:1.1fr 1fr;gap:50px;align-items:end;margin-bottom:29px}
+.sectionHead p{color:var(--muted);max-width:54ch}
+.number{display:block;color:var(--teal);margin-bottom:11px}
+.controls,.seg{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.controls{margin:0 0 24px}
+.seg{gap:3px;border:1px solid #c9d5db;padding:3px;background:var(--light);border-radius:8px}
+.seg button,.controls select{padding:7px 13px;font-size:14px;font-weight:550;border:0;border-radius:5px}
+.seg button[aria-pressed=true]{background:var(--ink);color:white}
+.seg button[aria-pressed=false]:hover{background:#dbe5e8}
+.controls select{background:white;border:1px solid #c9d5db;padding:9px}
+.controls label{margin-left:auto}
+.surface{background:white;border:1px solid var(--rule);border-radius:12px;padding:26px 30px}
+.chartTitle,.legend,.measure,.annotation,.numbers{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.legend{justify-content:start;gap:19px;font-size:14px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:7px}
+.ddp{background:var(--blue)}
+.diloco{background:var(--teal)}
+.figures{display:grid;grid-template-columns:repeat(3,1fr);gap:34px;margin:30px 0 24px}
+.metric{min-width:0}
+.metric .desc{margin-bottom:17px;font-size:14px;color:var(--muted)}
+.measure{font-size:15px;gap:4px;margin-top:12px}
+.measure strong{font:600 17px/1.4 var(--mono)}
+.track{background:#edf1f4;height:10px;border-radius:3px;margin:5px 0;overflow:hidden}
+.fill{height:100%;border-radius:3px}
+.annotation{border-top:1px solid var(--rule);padding-top:18px;font-size:15px;align-items:baseline}
+#change{color:var(--teal);font-weight:650}
+.source{margin-top:13px;display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap}
+.source p{flex:1;min-width:min(420px,100%)}
+.source a{font-size:14px}
+.qualityGrid{display:grid;gap:32px;grid-template-columns:1fr .52fr;align-items:center}
+.qualityGrid aside{padding-left:26px;border-left:2px solid var(--teal)}
+.qualityGrid aside p{color:var(--muted);margin-top:10px}
+.qrow{display:grid;grid-template-columns:150px 1fr 93px;gap:14px;align-items:center;padding:9px 0}
+.qrow strong{font:600 15px var(--mono);text-align:right}
+.qrow .track{height:14px}
+.qrow .track,.qrow .fill{border-radius:2px}
+.qrow .track{background:#e6ecee}
+.qrow .fill{background-image:repeating-linear-gradient(90deg,transparent 0,transparent calc(var(--cell) - 2px),#fff calc(var(--cell) - 2px),#fff var(--cell))}
+#qualityChart.public .fill{background-image:none}
+.tableWrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:15px}
+td,th{padding:13px 12px;border-bottom:1px solid #e2e8eb}
+th{font:600 12px var(--mono);color:#49606f;text-transform:uppercase;letter-spacing:.025em}
+td:first-child,th:first-child{padding-left:0}
+td:last-child,th:last-child{padding-right:0}
+th,td{white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+td.num{text-align:right;font-family:var(--mono)}
+details{margin-top:16px}
+summary{cursor:pointer;color:var(--blue);font-size:15px;font-weight:600}
+details[open] summary{margin-bottom:10px}
+.trials{margin-top:16px;max-width:100%}
+.limitation{margin-top:18px;border-left:3px solid #b6552a;padding:3px 0 3px 16px;color:#633a2a}
+.status{font:600 12px var(--mono);color:var(--teal);background:#e0f4eb;border-radius:4px;padding:4px 7px}
+.panes{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.panes h3{margin-bottom:10px}
+.panes .small{margin-top:14px}
+footer{font-size:14px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px;padding:28px 0 38px;color:var(--muted)}
+@media(max-width:920px){
+  .hero .wrap,.sectionHead,.panes{grid-template-columns:1fr;gap:22px}
+  .hero .wrap{padding:42px 0}
+  .hero p,.sectionHead p{max-width:71ch}
+  .path{max-width:650px}
+  .figures{gap:19px}
+  .metric h3{font-size:17px}
+  .measure strong{font-size:15px}
+  .qualityGrid{grid-template-columns:1fr;gap:17px}
+  header{padding:16px 0;gap:12px}
+  nav{gap:18px}
+}
+@media(max-width:680px){
+  body{font-size:15px}
+  .hero p{font-size:16px}
+  .eyebrow{font-size:11px;letter-spacing:.04em}
+  .path text{font-size:15px}
+  header{display:grid}
+  nav{gap:14px}
+  nav a{font-size:13px}
+  .path figcaption{padding:12px 14px}
+  .strip .wrap,.annotation{display:grid;gap:6px}
+  section{padding:36px 0}
+  .sectionHead{gap:12px;margin-bottom:20px}
+  .figures{grid-template-columns:1fr;margin:20px 0;gap:22px}
+  .controls label{margin-left:0}
+  .seg button{padding:8px 9px;font-size:13px}
+  .surface{padding:18px 16px}
+  .metric .desc{margin-bottom:0}
+  .chartTitle{gap:8px}
+  .qrow{grid-template-columns:1fr 87px;gap:4px;font-size:14px}
+  .qrow .track{grid-column:1 / -1;grid-row:2;margin:0}
+  .qrow strong{font-size:14px}
+  .qrow .track{height:10px}
+  .qualityGrid aside{padding-left:14px}
+  th,td{font-size:12px;padding:10px 7px}
+  .small,small{font-size:13px}
+}
+@media print{.hero,.path,.seg button{print-color-adjust:exact}.controls,nav{display:none}section,.surface{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="wrap">
+ <div class="brand"><svg aria-hidden="true" viewBox="0 0 32 32"><path fill="#2554bf" d="M1 3h8v10h14V3h8v14H9v12H1z"/><path fill="#007467" d="M23 20h8v9h-8zM12 20h8v4h-8z"/></svg>HemaTrain<span class="tag">0.1.0-rc.1</span></div>
+ <nav aria-label="Sections"><a href="#links">Network</a><a href="#quality">Quality</a><a href="#speed">Throughput</a><a href="#faults">Recovery</a></nav>
+</header>
+<main>
+<div class="hero">
+ <div class="wrap">
+  <div>
+   <div class="eyebrow">Training under interruption &nbsp; / &nbsp; 27 Dec 2026</div>
+   <h1>A worker failed at step 6. Training finished at 32.</h1>
+   <p>We powered off the Linux guest writing GRPO checkpoints. Blood placed the job on the surviving guest. It restored the last durable window, kept four prompts per batch and finished 1,024 committed completions.</p>
+  </div>
+  <figure class="path">
+   <svg viewBox="0 0 500 243" role="img" aria-label="At step six, worker A stopped. Worker B restarted from checkpoint four and finished at step 32.">
+    <defs><pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" stroke="#2c4452" fill="none" opacity=".55"/></pattern></defs>
+    <rect fill="url(#grid)" width="500" height="243"/>
+    <text x="25" y="35" class="bold">GRPO · 2 ranks → 1</text><text x="475" y="35" text-anchor="end">NFS 4.2</text>
+    <path d="M92 88H215M92 154H215" fill="none" stroke="#64b9ee" stroke-width="4"/>
+    <path d="M141 63V183" stroke-dasharray="4 4" stroke="#b6ccd9"/>
+    <text x="26" y="92">VM A</text><text x="26" y="158">VM B</text>
+    <circle cx="141" cy="88" r="6" fill="#eee"/><circle cx="141" cy="154" r="6" fill="#eee"/>
+    <path d="M205 78l20 20m0-20l-20 20" stroke="#ff8b6c" stroke-width="5"/>
+    <text x="236" y="93" class="fault">Power off · 6</text>
+    <path d="M215 154H255Q274 154 274 177V181Q274 206 297 206H460" stroke="#81dec4" stroke-width="4" fill="none"/>
+    <path d="M141 163Q141 206 183 206H263" fill="none" stroke="#adcad3" stroke-width="2" stroke-dasharray="4 5"/>
+    <text x="151" y="127">Save</text>
+    <text x="142" y="222" text-anchor="middle">Step 4</text>
+    <circle cx="302" cy="206" r="6" fill="#81dec4"/><circle cx="460" cy="206" r="7" fill="#81dec4"/>
+    <text class="signal" x="335" y="178" text-anchor="middle">Restore · 4</text>
+    <text class="signal" x="475" y="178" text-anchor="end">Done · 32</text>
+   </svg>
+   <figcaption><span id="recoveryTime"></span><a href="../benchmarks/results/linux-vm.json">VM record ↗</a></figcaption>
+  </figure>
+ </div>
+</div>
+<div class="strip"><div class="wrap"><b>Test boundary</b><span>One Apple M4 host. Linux guests and containers used CPU/Gloo. No CUDA, NCCL, RDMA or physical multi-host measurements.</span></div></div>
+<div class="wrap">
+<noscript><p>For the complete results without JavaScript, open the <a href="../benchmarks/README.md">measurement record</a>.</p></noscript>
+<section id="links">
+ <div class="sectionHead">
+  <div><span class="number">01 &nbsp; / &nbsp; Communication</span><h2>What does less frequent synchronization buy?</h2></div>
+  <p>Two Linux peers each ran one CPU rank. DDP synchronized every update. DiLoCo exchanged LoRA deltas every four updates. Both saw the same 192 examples. Lower is better on all three charts.</p>
+ </div>
+ <div class="controls">
+  <div class="seg" role="group" aria-label="Model" data-choice="size"><button value="smollm2" aria-pressed="true">SmolLM2 135M</button><button value="linux" aria-pressed="false">Tiny Llama</button></div>
+  <div class="seg" role="group" aria-label="Network" data-choice="net"><button value="limited" aria-pressed="true">5 Mbit/s</button><button value="direct" aria-pressed="false">Unshaped</button></div>
+  <label for="trial" class="small">Show</label>
+  <select id="trial"><option value="0">Median of 3</option><option value="1">Pair 1</option><option value="2">Pair 2</option><option value="3">Pair 3</option></select>
+ </div>
+ <div class="surface" aria-live="polite">
+  <div class="chartTitle"><h3 id="networkTitle"></h3><div class="legend"><span><i class="ddp"></i>DDP</span><span><i class="diloco"></i>DiLoCo</span></div></div>
+  <div class="figures" id="traffic"></div>
+  <div class="annotation"><span id="change"></span><span id="heldout"></span></div>
+  <p id="checkpointTime" class="small" style="margin-top:12px"></p>
+ </div>
+ <div class="source"><p class="small">TX counts both peers’ outgoing interface bytes, including SSH and Gloo. The shared checkpoint volume was local. Job time includes startup, training and export. Evaluation ran outside the timer.</p><a id="networkData">Raw measurements ↗</a></div>
+ <details><summary>What if DDP sends 16-bit gradients instead?</summary>
+  <p class="small">Separate experiment on SmolLM2 and the 5 Mbit/s link. Both runs synchronize 48 times. Only the gradient exchange changes. Each value is the median of three trials with a fresh DDP baseline.</p>
+  <div class="tableWrap"><table><thead><tr><th>Gradient</th><th>TX</th><th>Training</th><th>Whole job</th><th>Loss</th><th>Exact</th></tr></thead><tbody id="compression"></tbody></table></div>
+  <p class="small">Half precision can lose small gradients or overflow. Check the three-seed sensitivity table below. <a href="../benchmarks/results/smollm2-fp16.json">Both sets of timings ↗</a></p>
+ </details>
+</section>
+<section id="quality">
+ <div class="sectionHead">
+  <div><span class="number">02 &nbsp; / &nbsp; Quality</span><h2>How many tickets reached the right queue?</h2></div>
+  <p>SmolLM2 had to produce the right queue code followed by EOS. Select the first four intents in PolyAI’s BANKING77 dataset or a synthetic task. Each bar shows a seed or the median of three.</p>
+ </div>
+ <div class="controls">
+  <div class="seg" role="group" aria-label="Dataset and supervised steps" data-choice="budget"><button value="banking" aria-pressed="true">BANKING77 · 144 steps</button><button value="48" aria-pressed="false">Synthetic · 48</button><button value="144" aria-pressed="false">Synthetic · 144</button></div>
+  <label for="seed" class="small">Initialization</label><select id="seed"><option value="0">Median of 3</option><option>42</option><option>43</option><option>44</option></select>
+ </div>
+ <div class="surface qualityGrid" aria-live="polite">
+  <div id="qualityChart"></div>
+  <aside><h3 id="qualityTitle"></h3><p id="qualityDetail"></p></aside>
+ </div>
+ <div class="source"><p class="small" id="qualityCaption"></p><a id="qualityData">Scores by seed ↗</a></div>
+ <details><summary>See the four BANKING77 intents and per-seed results</summary>
+  <p class="small">PolyAI’s official test split has 40 queries each for card arrival, card linking, exchange rate and a wrong exchange rate on a card payment. The model trained on 192 other queries, then used 32 separate prompts for GRPO. This is a four-way task. The full benchmark has 77 classes.</p>
+  <div class="tableWrap"><table><thead><tr><th>Training</th><th>Seed 42</th><th>Seed 43</th><th>Seed 44</th></tr></thead><tbody id="bankScores"></tbody></table></div>
+  <p class="small">Exact answers out of 160 and mean negative log likelihood per target token. We checked all greedy continuations using the exported adapters. <a href="../benchmarks/results/banking.json">Raw scores ↗</a> · <a href="../benchmarks/README.md">Source and selection ↗</a></p>
+ </details>
+ <details><summary>See every synthetic run and its target loss</summary>
+  <div class="tableWrap"><table><thead><tr><th>Steps</th><th>Seed</th><th>DDP SFT</th><th>DiLoCo SFT</th><th>DDP GRPO</th><th>DiLoCo GRPO</th></tr></thead><tbody id="allQuality"></tbody></table></div>
+  <p class="small">Cells show exact answers out of 24 and mean negative log likelihood per target token. Exploratory study. The longer horizon was added after looking at early results.</p>
+ </details>
+ <details><summary>Compare compressed DDP, sync intervals and outer learning rates on synthetic tickets</summary>
+  <p class="small">This sensitivity check holds 144 SFT updates and 576 examples fixed. The last three columns show exact answers out of 24 for each seed. We added the other intervals and smaller outer learning rates after seeing the four-step results.</p>
+  <div class="tableWrap"><table><thead><tr><th>Interval</th><th>Outer rate</th><th>Syncs</th><th>Seed 42</th><th>Seed 43</th><th>Seed 44</th></tr></thead><tbody id="intervals"></tbody></table></div>
+  <p class="small">The count covers gradient or adapter synchronizations. Checkpoints and control traffic are additional. <a href="../benchmarks/results/windows.json">Extra intervals ↗</a> · <a href="../benchmarks/results/rates.json">Lower rates ↗</a> · <a href="../benchmarks/results/compression.json">FP16 runs ↗</a></p>
+ </details>
+</section>
+<section id="speed">
+ <div class="sectionHead">
+  <div><span class="number">03 &nbsp; / &nbsp; Throughput</span><h2>The same batches through two trainers.</h2></div>
+  <p>Compare HemaTrain with plain PyTorch DDP, DeepSpeed ZeRO-2 or TRL SFTTrainer. The controls below use synthetic data. Each pair uses the same LoRA setup, labels and sample order. Timings exclude startup, warmup and saving. This was a shared machine.</p>
+ </div>
+ <div class="controls">
+  <div class="seg" role="group" aria-label="Workload" data-choice="speed"><button value="plain" aria-pressed="true">PyTorch · 135M · 2 ranks</button><button value="zero" aria-pressed="false">ZeRO-2 · 135M · 2 ranks</button><button value="pretrained" aria-pressed="false">TRL · 135M · 2 ranks</button><button value="tiny" aria-pressed="false">TRL · Tiny · 1 rank</button></div>
+ </div>
+ <div class="surface">
+  <div class="chartTitle"><h3 id="cpuTitle"></h3><span class="status" id="pairedCheck"></span></div>
+  <div class="tableWrap" aria-live="polite"><table><thead><tr><th>Trainer</th><th>Target tokens/s</th><th>Trial range</th><th>Peak RSS</th></tr></thead><tbody id="speedRows"></tbody></table></div>
+  <p class="small" id="speedCaption"></p>
+  <details><summary>Show all timed pairs</summary>
+   <div class="tableWrap"><table class="trials"><thead><tr><th>Pair</th><th>First</th><th>HemaTrain</th><th id="baseline">PyTorch</th><th>Ratio</th></tr></thead><tbody id="allSpeed"></tbody></table></div>
+  </details>
+ </div>
+ <div class="source"><p class="small">RSS is the median peak resident memory of the largest worker, including startup. It excludes the controller and other ranks. Each process used one thread. Higher throughput is better.</p><a id="speedData">Paired traces ↗</a></div>
+ <p class="limitation" id="warning"></p>
+ <div class="source"><a href="../benchmarks/results/cpu-ddp-rejected.json">Rejected comparison ↗</a><a href="../benchmarks/results/objectives.json">Single-process replay ↗</a></div>
+ <details><summary>Test one full epoch of BANKING77 training queries</summary>
+  <p class="small">Each study pairs the two-rank 135M trainer with a separate reference. The first eight steps warm up the processes. The next 40 steps measure 320 supervised target tokens. We check all 48 losses before accepting any timings.</p>
+  <div class="tableWrap"><table><thead><tr><th>Trainer</th><th>HemaTrain</th><th>Reference</th><th>HemaTrain faster</th><th>Max loss gap</th></tr></thead><tbody id="publicSpeed"></tbody></table></div>
+  <p class="small">Medians in target tokens/s. Compare speeds within rows. The shared-loss run replaces TRL’s fused loss and token metrics with HemaTrain’s cross entropy. It isolates training-loop overhead and cannot establish standard TRL speed.</p>
+  <p class="small"><span id="publicDrift"></span> <a href="../benchmarks/results/public-objectives.json">Replay ↗</a></p>
+ </details>
+ <details><summary>Compare three ways to generate GRPO rollouts</summary>
+  <p id="promptBudget"></p>
+  <div class="tableWrap"><table><thead><tr><th>Generation path</th><th>Valid tokens/s</th></tr></thead><tbody id="rolloutRates"></tbody></table></div>
+  <p class="small" id="probabilityCheck"></p>
+  <p class="small">The timer includes sampling, text decoding and reward calculation. It excludes the model load, reference scoring and policy updates. <a href="../benchmarks/results/rollout.json">All six orders ↗</a></p>
+ </details>
+ <details><summary>Measure the native Blood indexer separately</summary>
+  <p id="indexCheck"></p>
+  <p class="small">Both paths read identical warm-cache files. The native timer includes child startup, piping and spooling. Each path hashes all input bytes. Tokenization and model compute are outside this test. <a href="../benchmarks/results/index.json">All six pairs ↗</a></p>
+ </details>
+</section>
+<section id="faults">
+ <div class="sectionHead">
+  <div><span class="number">04 &nbsp; / &nbsp; Recovery</span><h2>What changed after restart?</h2></div>
+  <p>With the same layout, all eight CPU jobs reproduced their uninterrupted state. With fewer workers, the cursor and batch survive but the optimization path can change. The two-VM policy run reset local AdamW and retained outer momentum.</p>
+ </div>
+ <div class="panes">
+  <div class="surface">
+   <h3>Process killed · same layout</h3>
+   <div class="tableWrap"><table><thead><tr><th>Strategy</th><th>Mode</th><th>Ranks</th><th>Ready in</th></tr></thead><tbody id="replays"></tbody></table></div>
+   <p class="small">Exact match on adapter, optimizer, random state, cursor, export and loss trace. One injected failure per run.</p>
+  </div>
+  <div class="surface">
+   <h3>SSH peer lost · Linux containers</h3>
+   <div class="tableWrap"><table><thead><tr><th>Strategy</th><th>Phase</th><th>Ranks</th><th>Ready in</th></tr></thead><tbody id="drills"></tbody></table></div>
+   <p class="small">Four-rank jobs replaced a host with a spare. FSDP shrank to one rank. The shared Docker volume stayed up.</p>
+   <details><summary>What if the controller disappears?</summary>
+    <p class="small" id="controller"></p>
+    <a href="../benchmarks/results/linux-controller.json">Controller loss record ↗</a>
+   </details>
+   <details><summary>Why was the VM recovery slower?</summary>
+    <p class="small">The separate-kernel experiment used an NFS server with a 90-second lease. The surviving client waited for the writer lock. A different shared mount failed the cross-guest lock check before training.</p>
+   </details>
+  </div>
+ </div>
+ <div class="source"><p class="small">Time runs from requesting the stop to the next ready event. Each timing covers a single fault injection.</p><a href="vm-lab.md">VM procedure ↗</a></div>
+ <details><summary>Check numerical agreement with references</summary>
+  <div class="tableWrap"><table><thead><tr><th>Test</th><th>Reference</th><th>Max absolute adapter difference</th></tr></thead><tbody id="numerics"></tbody></table></div>
+  <p class="small">The resize tests resume twice, after updates two and four, with the same global batch. The reference uses one worker for all six updates. Data order and valid token counts must also match.</p>
+ </details>
+</section>
+<footer><span>HemaTrain &nbsp; · &nbsp; CPU release candidate &nbsp; · &nbsp; Offline report</span><a href="../benchmarks/README.md">Methods and limitations ↗</a><a href="research.md">Research notes ↗</a></footer>
+</div>
+</main>
+<script>
+"use strict";
+const data = {"banking":{"42":{"base":[0,11.48739293217659],"ddp":[146,0.1639413500270166],"diloco":[103,0.3865055616479367],"diloco_lower":[114,0.36624563233926893],"fp16":[146,0.16339282335393362],"grpo":[148,0.13265310366186894],"grpo_diloco":[148,0.12973777671068093]},"43":{"base":[0,11.48739293217659],"ddp":[147,0.14059276262996717],"diloco":[84,0.5791805502027273],"diloco_lower":[104,0.3846500832034508],"fp16":[147,0.14094670863996725],"grpo":[150,0.1067521272911108],"grpo_diloco":[150,0.09825183600332821]},"44":{"base":[0,11.48739293217659],"ddp":[143,0.11889562914911948],"diloco":[55,0.7538730338215828],"diloco_lower":[112,0.5645480830513406],"fp16":[143,0.11880464435780595],"grpo":[146,0.12443270191797637],"grpo_diloco":[144,0.13394387508087674]}},"compression":{"network":{"ddp":[{"checkpoint_seconds":0.48149700599969947,"elapsed_seconds":213.502770375002,"evaluation_loss":0.6809588546554247,"exact_with_eos":11,"final_training_loss":0.6290488243103027,"logical_tensor_bytes_per_participant":88473600,"peak_rss_bytes":1297829888,"rx_bytes":185315802,"tokens_per_second":1.8793506318899091,"training_seconds":204.32589506400018,"tx_bytes":185347846},{"checkpoint_seconds":0.4827928199993039,"checkpoint_times":[0.16424575600012759,0.14874078999946505,0.16980627399971127],"elapsed_seconds":215.25112091700066,"evaluation_loss":0.6809588546554247,"evaluation_tokens":48,"exact_with_eos":11,"final_training_loss":0.6290488243103027,"logical_tensor_bytes_per_participant":88473600,"peak_rss_bytes":1297829888,"peer_interface_bytes":[{"rx":92637464,"tx":92662422},{"rx":92634968,"tx":92642334}],"rx_bytes":185272432,"samples":192,"strategy":"ddp","synchronizations":48,"tokens":384,"tokens_per_second":1.8732124426475676,"trainable_parameters":460800,"training_seconds":204.99543525199988,"trial":1,"tx_bytes":185304756},{"checkpoint_seconds":0.46492034699986107,"checkpoint_times":[0.1290974350004035,0.1583889179992184,0.17743399400023918],"elapsed_seconds":189.96849904199917,"evaluation_loss":0.6809588546554247,"evaluation_tokens":48,"exact_with_eos":11,"final_training_loss":0.6290488243103027,"logical_tensor_bytes_per_participant":88473600,"peak_rss_bytes":1307910144,"peer_interface_bytes":[{"rx":92679152,"tx":92708466},{"rx":92679444,"tx":92683754}],"rx_bytes":185358596,"samples":192,"strategy":"ddp","synchronizations":48,"tokens":384,"tokens_per_second":2.1045147476718298,"trainable_parameters":460800,"training_seconds":182.46486532100062,"trial":2,"tx_bytes":185392220},{"checkpoint_seconds":0.48149700599969947,"checkpoint_times":[0.14196790599999076,0.15883805799967377,0.18069104200003494],"elapsed_seconds":213.502770375002,"evaluation_loss":0.6809588546554247,"evaluation_tokens":48,"exact_with_eos":11,"final_training_loss":0.6290488243103027,"logical_tensor_bytes_per_participant":88473600,"peak_rss_bytes":1296420864,"peer_interface_bytes":[{"rx":92658910,"tx":92684804},{"rx":92656892,"tx":92663042}],"rx_bytes":185315802,"samples":192,"strategy":"ddp","synchronizations":48,"tokens":384,"tokens_per_second":1.8793506318899091,"trainable_parameters":460800,"training_seconds":204.32589506400018,"trial":3,"tx_bytes":185347846}],"fp16":[{"checkpoint_seconds":0.4432472159996905,"elapsed_seconds":131.6990223749999,"evaluation_loss":0.6809552659591039,"exact_with_eos":11,"final_training_loss":0.6290427446365356,"logical_tensor_bytes_per_participant":44236800,"peak_rss_bytes":1296314368,"rx_bytes":92894982,"tokens_per_second":3.1300558490997155,"training_seconds":122.68151704400043,"tx_bytes":92928594},{"checkpoint_seconds":0.43893350299913436,"checkpoint_times":[0.15508270600003016,0.1548590249994959,0.12899177199960832],"elapsed_seconds":132.12967079200098,"evaluation_loss":0.6809552659591039,"evaluation_tokens":48,"exact_with_eos":11,"final_training_loss":0.6290427446365356,"logical_tensor_bytes_per_participant":44236800,"peak_rss_bytes":1296162816,"peer_interface_bytes":[{"rx":46448436,"tx":46473222},{"rx":46445276,"tx":46453890}],"rx_bytes":92893712,"samples":192,"strategy":"fp16","synchronizations":48,"tokens":384,"tokens_per_second":3.1300558490997155,"trainable_parameters":460800,"training_seconds":122.68151704400043,"trial":1,"tx_bytes":92927112},{"checkpoint_seconds":0.4432472159996905,"checkpoint_times":[0.144112375000077,0.15905132599982608,0.14008351499978744],"elapsed_seconds":118.22378729199772,"evaluation_loss":0.6809552659591039,"evaluation_tokens":48,"exact_with_eos":11,"final_training_loss":0.6290427446365356,"logical_tensor_bytes_per_participant":44236800,"peak_rss_bytes":1296314368,"peer_interface_bytes":[{"rx":46448508,"tx":46475068},{"rx":46446474,"tx":46453526}],"rx_bytes":92894982,"samples":192,"strategy":"fp16","synchronizations":48,"tokens":384,"tokens_per_second":3.3969115499218376,"trainable_parameters":460800,"training_seconds":113.0438618599992,"trial":2,"tx_bytes":92928594},{"checkpoint_seconds":0.46822759000042424,"checkpoint_times":[0.1701246610000453,0.1586060859999634,0.13949684300041554],"elapsed_seconds":131.6990223749999,"evaluation_loss":0.6809552659591039,"evaluation_tokens":48,"exact_with_eos":11,"final_training_loss":0.6290427446365356,"logical_tensor_bytes_per_participant":44236800,"peak_rss_bytes":1297002496,"peer_interface_bytes":[{"rx":46450034,"tx":46477308},{"rx":46449202,"tx":46455838}],"rx_bytes":92899236,"samples":192,"strategy":"fp16","synchronizations":48,"tokens":384,"tokens_per_second":3.113748779829541,"trainable_parameters":460800,"training_seconds":123.32401460500023,"trial":3,"tx_bytes":92933146}]},"quality":{"42":14,"43":18,"44":15}},"drift":{"fixed":5.614757537841797e-05,"gap":0.00020676851272583008,"mismatches":[29,32,35,44,47,48]},"index":{"blood":501.78727940311444,"mib":51.538116455078125,"python":180.13246380105136,"rows":524288},"network":{"linux-direct":{"ddp":[{"checkpoint_seconds":0.0446747190003407,"elapsed_seconds":7.088614874999621,"evaluation_loss":2.0725917418797812,"final_training_loss":2.083841562271118,"logical_tensor_bytes_per_participant":3760128,"peak_rss_bytes":414584832,"rx_bytes":7827520,"tokens_per_second":782.5307870568137,"training_seconds":0.7360732760002975,"tx_bytes":7854410},{"checkpoint_seconds":0.0446747190003407,"checkpoint_times":[0.01929695599983461,0.011744354000256862,0.01363340900024923],"elapsed_seconds":6.508257290999609,"evaluation_loss":2.0725917418797812,"evaluation_tokens":24,"final_training_loss":2.083841562271118,"logical_tensor_bytes_per_participant":3760128,"peak_rss_bytes":414584832,"peer_interface_bytes":[{"rx":3915692,"tx":3935960},{"rx":3911828,"tx":3918450}],"rx_bytes":7827520,"samples":192,"strategy":"ddp","synchronizations":48,"tokens":576,"tokens_per_second":782.5307870568137,"trainable_parameters":19584,"training_seconds":0.7360732760002975,"trial":1,"tx_bytes":7854410},{"checkpoint_seconds":0.03684250800051814,"checkpoint_times":[0.01245561500036274,0.010940148000372574,0.013446744999782823],"elapsed_seconds":7.088614874999621,"evaluation_loss":2.0725917418797812,"evaluation_tokens":24,"final_training_loss":2.083841562271118,"logical_tensor_bytes_per_participant":3760128,"peak_rss_bytes":414597120,"peer_interface_bytes":[{"rx":3915316,"tx":3937950},{"rx":3913692,"tx":3917958}],"rx_bytes":7829008,"samples":192,"strategy":"ddp","synchronizations":48,"tokens":576,"tokens_per_second":841.2215930804965,"trainable_parameters":19584,"training_seconds":0.6847185149999859,"trial":2,"tx_bytes":7855908},{"checkpoint_seconds":0.049799357000210875,"checkpoint_times":[0.015283138000086183,0.01686220700003105,0.017654012000093644],"elapsed_seconds":8.17403750000085,"evaluation_loss":2.0725917418797812,"evaluation_tokens":24,"final_training_loss":2.083841562271118,"logical_tensor_bytes_per_participant":3760128,"peak_rss_bytes":414388224,"peer_interface_bytes":[{"rx":3914458,"tx":3936328},{"rx":3912240,"tx":3917300}],"rx_bytes":7826698,"samples":192,"strategy":"ddp","synchronizations":48,"tokens":576,"tokens_per_second":688.7878843902791,"trainable_parameters":19584,"training_seconds":0.836251643000196,"trial":3,"tx_bytes":7853628}],"diloco":[{"checkpoint_seconds":0.033822776000306476,"elapsed_seconds":5.723748665997846,"evaluation_loss":2.2657968997955322,"final_training_loss":2.24365396797657,"logical_tensor_bytes_per_participant":940032,"peak_rss_bytes":416903168,"rx_bytes":2490156,"tokens_per_second":1177.2365542177768,"training_seconds":0.48928144299998166,"tx_bytes":2498258},{"checkpoint_seconds":0.033822776000306476,"checkpoint_times":[0.013782539000203542,0.009998411000196938,0.010041825999905996],"elapsed_seconds":5.723748665997846,"evaluation_loss":2.2657968997955322,"evaluation_tokens":24,"final_training_loss":2.24365396797657,"logical_tensor_bytes_per_participant":940032,"peak_rss_bytes":416940032,"peer_interface_bytes":[{"rx":1480518,"tx":1017346},{"rx":1009568,"tx":1480912}],"rx_bytes":2490086,"samples":192,"strategy":"diloco","synchronizations":12,"tokens":576,"tokens_per_second":1177.2365542177768,"trainable_parameters":19584,"training_seconds":0.48928144299998166,"trial":1,"tx_bytes":2498258},{"checkpoint_seconds":0.026119912000012846,"checkpoint_times":[0.009722269000121742,0.007950364999942394,0.00844727799994871],"elapsed_seconds":5.536457458001678,"evaluation_loss":2.2657968997955322,"evaluation_tokens":24,"final_training_loss":2.24365396797657,"logical_tensor_bytes_per_participant":940032,"peak_rss_bytes":416825344,"peer_interface_bytes":[{"rx":1480134,"tx":1017458},{"rx":1010022,"tx":1480590}],"rx_bytes":2490156,"samples":192,"strategy":"diloco","synchronizations":12,"tokens":576,"tokens_per_second":1538.3657028803495,"trainable_parameters":19584,"training_seconds":0.37442332399996303,"trial":2,"tx_bytes":2498048},{"checkpoint_seconds":0.04492278699990493,"checkpoint_times":[0.01780786100016485,0.013087325000014971,0.01402760099972511],"elapsed_seconds":7.675213417001942,"evaluation_loss":2.2657968997955322,"evaluation_tokens":24,"final_training_loss":2.24365396797657,"logical_tensor_bytes_per_participant":940032,"peak_rss_bytes":416903168,"peer_interface_bytes":[{"rx":1481050,"tx":1018230},{"rx":1010690,"tx":1481440}],"rx_bytes":2491740,"samples":192,"strategy":"diloco","synchronizations":12,"tokens":576,"tokens_per_second":783.6437676899645,"trainable_parameters":19584,"training_seconds":0.7350278579997394,"trial":3,"tx_bytes":2499670}]},"linux-limited":{"ddp":[{"checkpoint_seconds":0.32593611299944314,"elapsed_seconds":20.221392041999934,"evaluation_loss":2.0725917418797812,"final_training_loss":2.083841562271118,"logical_tensor_bytes_per_participant":3760128,"peak_rss_bytes":413970432,"rx_bytes":8145222,"tokens_per_second":36.458861563199704,"training_seconds":15.798628243000167,"tx_bytes":8173760},{"checkpoint_seconds":0.32593611299944314,"checkpoint_times":[0.10409533299980467,0.11085819599975366,0.11098258399988481],"elapsed_seconds":23.032599874997686,"evaluation_loss":2.0725917418797812,"evaluation_tokens":24,"final_training_loss":2.083841562271118,"logical_tensor_bytes_per_participant":3760128,"peak_rss_bytes":414838784,"peer_interface_bytes":[{"rx":4078048,"tx":4094442},{"rx":4069720,"tx":4081622}],"rx_bytes":8147768,"samples":192,"strategy":"ddp","synchronizations":48,"tokens":576,"tokens_per_second":36.77757369980164,"trainable_parameters":19584,"training_seconds":15.661718326000027,"trial":1,"tx_bytes":8176064},{"checkpoint_seconds":0.33489823099989735,"checkpoint_times":[0.1176089939999656,0.10391257599985693,0.11337666100007482],"elapsed_seconds":20.221392041999934,"evaluation_loss":2.0725917418797812,"evaluation_tokens":24,"final_training_loss":2.083841562271118,"logical_tensor_bytes_per_participant":3760128,"peak_rss_bytes":413970432,"peer_interface_bytes":[{"rx":4076880,"tx":4094148},{"rx":4068342,"tx":4079612}],"rx_bytes":8145222,"samples":192,"strategy":"ddp","synchronizations":48,"tokens":576,"tokens_per_second":36.43374653051909,"trainable_parameters":19584,"training_seconds":15.809518779999962,"trial":2,"tx_bytes":8173760},{"checkpoint_seconds":0.31919641400008913,"checkpoint_times":[0.11359315000026982,0.10664911699996082,0.0989541469998585],"elapsed_seconds":20.196703707999404,"evaluation_loss":2.0725917418797812,"evaluation_tokens":24,"final_training_loss":2.083841562271118,"logical_tensor_bytes_per_participant":3760128,"peak_rss_bytes":413843456,"peer_interface_bytes":[{"rx":4075886,"tx":4093480},{"rx":4067880,"tx":4078886}],"rx_bytes":8143766,"samples":192,"strategy":"ddp","synchronizations":48,"tokens":576,"tokens_per_second":36.458861563199704,"trainable_parameters":19584,"training_seconds":15.798628243000167,"trial":3,"tx_bytes":8172366}],"diloco":[{"checkpoint_seconds":1.2684946009999294,"elapsed_seconds":10.205276917000447,"evaluation_loss":2.2657968997955322,"final_training_loss":2.24365396797657,"logical_tensor_bytes_per_participant":940032,"peak_rss_bytes":416272384,"rx_bytes":2586512,"tokens_per_second":106.16222977407665,"training_seconds":5.425658458999806,"tx_bytes":2595160},{"checkpoint_seconds":1.2473805930003437,"checkpoint_times":[0.41659172400022726,0.41958572499970614,0.41120314400041025],"elapsed_seconds":10.802831000000879,"evaluation_loss":2.2657968997955322,"evaluation_tokens":24,"final_training_loss":2.24365396797657,"logical_tensor_bytes_per_participant":940032,"peak_rss_bytes":416546816,"peer_interface_bytes":[{"rx":1528952,"tx":1065962},{"rx":1057286,"tx":1528836}],"rx_bytes":2586238,"samples":192,"strategy":"diloco","synchronizations":12,"tokens":576,"tokens_per_second":108.53044177445784,"trainable_parameters":19584,"training_seconds":5.307266704000085,"trial":1,"tx_bytes":2594798},{"checkpoint_seconds":1.277920365999762,"checkpoint_times":[0.429407509000157,0.41977648899955966,0.42873636800004533],"elapsed_seconds":10.205276917000447,"evaluation_loss":2.2657968997955322,"evaluation_tokens":24,"final_training_loss":2.24365396797657,"logical_tensor_bytes_per_participant":940032,"peak_rss_bytes":416272384,"peer_interface_bytes":[{"rx":1528566,"tx":1065992},{"rx":1057946,"tx":1529168}],"rx_bytes":2586512,"samples":192,"strategy":"diloco","synchronizations":12,"tokens":576,"tokens_per_second":105.78647121448037,"trainable_parameters":19584,"training_seconds":5.444930655000007,"trial":2,"tx_bytes":2595160},{"checkpoint_seconds":1.2684946009999294,"checkpoint_times":[0.4320725930001572,0.424518469999839,0.4119035379999332],"elapsed_seconds":9.939869833997363,"evaluation_loss":2.2657968997955322,"evaluation_tokens":24,"final_training_loss":2.24365396797657,"logical_tensor_bytes_per_participant":940032,"peak_rss_bytes":415604736,"peer_interface_bytes":[{"rx":1529028,"tx":1066354},{"rx":1058102,"tx":1529364}],"rx_bytes":2587130,"samples":192,"strategy":"diloco","synchronizations":12,"tokens":576,"tokens_per_second":106.16222977407665,"trainable_parameters":19584,"training_seconds":5.425658458999806,"trial":3,"tx_bytes":2595718}]},"smollm2-direct":{"ddp":[{"checkpoint_seconds":0.22913552400041226,"elapsed_seconds":77.2564706660014,"evaluation_loss":0.6809588546554247,"exact_with_eos":11,"final_training_loss":0.6290488243103027,"logical_tensor_bytes_per_participant":88473600,"peak_rss_bytes":1297649664,"rx_bytes":177651328,"tokens_per_second":6.092820959334178,"training_seconds":63.024993276999794,"tx_bytes":177683808},{"checkpoint_seconds":0.22913552400041226,"checkpoint_times":[0.0934286440001415,0.07213745199987898,0.06356942800039178],"elapsed_seconds":87.71796629199889,"evaluation_loss":0.6809588546554247,"evaluation_tokens":48,"exact_with_eos":11,"final_training_loss":0.6290488243103027,"logical_tensor_bytes_per_participant":88473600,"peak_rss_bytes":1297850368,"peer_interface_bytes":[{"rx":88831080,"tx":88858144},{"rx":88830498,"tx":88836976}],"rx_bytes":177661578,"samples":192,"strategy":"ddp","synchronizations":48,"tokens":384,"tokens_per_second":5.162768317674088,"trainable_parameters":460800,"training_seconds":74.37870079999993,"trial":1,"tx_bytes":177695120},{"checkpoint_seconds":0.30231943699982367,"checkpoint_times":[0.05463641699998334,0.1318518939997375,0.11583112600010281],"elapsed_seconds":77.2564706660014,"evaluation_loss":0.6809588546554247,"evaluation_tokens":48,"exact_with_eos":11,"final_training_loss":0.6290488243103027,"logical_tensor_bytes_per_participant":88473600,"peak_rss_bytes":1295781888,"peer_interface_bytes":[{"rx":88827498,"tx":88850762},{"rx":88823830,"tx":88833046}],"rx_bytes":177651328,"samples":192,"strategy":"ddp","synchronizations":48,"tokens":384,"tokens_per_second":6.092820959334178,"trainable_parameters":460800,"training_seconds":63.024993276999794,"trial":2,"tx_bytes":177683808},{"checkpoint_seconds":0.14885729900015576,"checkpoint_times":[0.05591831000037928,0.04603004599994165,0.046908942999834835],"elapsed_seconds":51.48104966599931,"evaluation_loss":0.6809588546554247,"evaluation_tokens":48,"exact_with_eos":11,"final_training_loss":0.6290488243103027,"logical_tensor_bytes_per_participant":88473600,"peak_rss_bytes":1297649664,"peer_interface_bytes":[{"rx":88822312,"tx":88848356},{"rx":88821882,"tx":88827188}],"rx_bytes":177644194,"samples":192,"strategy":"ddp","synchronizations":48,"tokens":384,"tokens_per_second":8.582641060917554,"trainable_parameters":460800,"training_seconds":44.74147261600001,"trial":3,"tx_bytes":177675544}],"diloco":[{"checkpoint_seconds":0.32495061200006603,"elapsed_seconds":96.8728579589988,"evaluation_loss":0.8045502379536629,"exact_with_eos":5,"final_training_loss":0.6772538125514984,"logical_tensor_bytes_per_participant":22118400,"peak_rss_bytes":1309954048,"rx_bytes":55531058,"tokens_per_second":4.536211893818428,"training_seconds":84.65213023299975,"tx_bytes":55544580},{"checkpoint_seconds":0.32495061200006603,"checkpoint_times":[0.09029836199988495,0.11630009500004235,0.11835215500013874],"elapsed_seconds":107.15521445800186,"evaluation_loss":0.8045502379536629,"evaluation_tokens":48,"exact_with_eos":5,"final_training_loss":0.6772538125514984,"logical_tensor_bytes_per_participant":22118400,"peak_rss_bytes":1309954048,"peer_interface_bytes":[{"rx":33301756,"tx":22240922},{"rx":22229624,"tx":33305208}],"rx_bytes":55531380,"samples":192,"strategy":"diloco","synchronizations":12,"tokens":384,"tokens_per_second":4.227270372524012,"trainable_parameters":460800,"training_seconds":90.83876027799988,"trial":1,"tx_bytes":55546130},{"checkpoint_seconds":0.4351563840000381,"checkpoint_times":[0.09712882000030731,0.06545752700003504,0.27257003699969573],"elapsed_seconds":96.8728579589988,"evaluation_loss":0.8045502379536629,"evaluation_tokens":48,"exact_with_eos":5,"final_training_loss":0.6772538125514984,"logical_tensor_bytes_per_participant":22118400,"peak_rss_bytes":1309585408,"peer_interface_bytes":[{"rx":33299360,"tx":22242276},{"rx":22231698,"tx":33302304}],"rx_bytes":55531058,"samples":192,"strategy":"diloco","synchronizations":12,"tokens":384,"tokens_per_second":4.536211893818428,"trainable_parameters":460800,"training_seconds":84.65213023299975,"trial":2,"tx_bytes":55544580},{"checkpoint_seconds":0.2017761709998922,"checkpoint_times":[0.050401839000187465,0.052029650999884325,0.09934468099982041],"elapsed_seconds":52.033814082999015,"evaluation_loss":0.8045502379536629,"evaluation_tokens":48,"exact_with_eos":5,"final_training_loss":0.6772538125514984,"logical_tensor_bytes_per_participant":22118400,"peak_rss_bytes":1310482432,"peer_interface_bytes":[{"rx":33299096,"tx":22241534},{"rx":22231286,"tx":33301676}],"rx_bytes":55530382,"samples":192,"strategy":"diloco","synchronizations":12,"tokens":384,"tokens_per_second":8.651271508994679,"trainable_parameters":460800,"training_seconds":44.38653897300037,"trial":3,"tx_bytes":55543210}]},"smollm2-limited":{"ddp":[{"checkpoint_seconds":0.7778887590000068,"elapsed_seconds":302.3183355000001,"evaluation_loss":0.6809588546554247,"exact_with_eos":11,"final_training_loss":0.6290488243103027,"logical_tensor_bytes_per_participant":88473600,"peak_rss_bytes":1294794752,"rx_bytes":185076064,"tokens_per_second":1.3317065725301351,"training_seconds":288.35180956599993,"tx_bytes":185102570},{"checkpoint_seconds":0.7778887590000068,"checkpoint_times":[0.4128485599999294,0.17795279599999958,0.18708740300007776],"elapsed_seconds":302.3183355000001,"evaluation_loss":0.6809588546554247,"evaluation_tokens":48,"exact_with_eos":11,"final_training_loss":0.6290488243103027,"logical_tensor_bytes_per_participant":88473600,"peak_rss_bytes":1294258176,"peer_interface_bytes":[{"rx":92536654,"tx":92537620},{"rx":92511978,"tx":92537386}],"rx_bytes":185048632,"samples":192,"strategy":"ddp","synchronizations":48,"tokens":384,"tokens_per_second":1.3317065725301351,"trainable_parameters":460800,"training_seconds":288.35180956599993,"trial":1,"tx_bytes":185075006},{"checkpoint_seconds":1.1099736539997593,"checkpoint_times":[0.4920445049999671,0.4076871160000337,0.21024203299975852],"elapsed_seconds":332.46641170899966,"evaluation_loss":0.6809588546554247,"evaluation_tokens":48,"exact_with_eos":11,"final_training_loss":0.6290488243103027,"logical_tensor_bytes_per_participant":88473600,"peak_rss_bytes":1329946624,"peer_interface_bytes":[{"rx":92534436,"tx":92566716},{"rx":92541628,"tx":92535854}],"rx_bytes":185076064,"samples":192,"strategy":"ddp","synchronizations":48,"tokens":384,"tokens_per_second":1.2641511132038588,"trainable_parameters":460800,"training_seconds":303.761153227,"trial":2,"tx_bytes":185102570},{"checkpoint_seconds":0.6215024709999852,"checkpoint_times":[0.1674465239998426,0.200352101000135,0.2537038460000076],"elapsed_seconds":249.97335920899786,"evaluation_loss":0.6809588546554247,"evaluation_tokens":48,"exact_with_eos":11,"final_training_loss":0.6290488243103027,"logical_tensor_bytes_per_participant":88473600,"peak_rss_bytes":1294794752,"peer_interface_bytes":[{"rx":92615966,"tx":92646716},{"rx":92620740,"tx":92618978}],"rx_bytes":185236706,"samples":192,"strategy":"ddp","synchronizations":48,"tokens":384,"tokens_per_second":1.595317172417047,"trainable_parameters":460800,"training_seconds":240.70448600400005,"trial":3,"tx_bytes":185265694}],"diloco":[{"checkpoint_seconds":19.669265042000006,"elapsed_seconds":250.53337670800101,"evaluation_loss":0.8045502379536629,"exact_with_eos":5,"final_training_loss":0.6772538125514984,"logical_tensor_bytes_per_participant":22118400,"peak_rss_bytes":1307963392,"rx_bytes":57858420,"tokens_per_second":1.661134662179315,"training_seconds":231.16729109499988,"tx_bytes":57870426},{"checkpoint_seconds":19.573855414000036,"checkpoint_times":[6.491841606999969,6.460173705999978,6.621840101000089],"elapsed_seconds":250.53337670800101,"evaluation_loss":0.8045502379536629,"evaluation_tokens":48,"exact_with_eos":5,"final_training_loss":0.6772538125514984,"logical_tensor_bytes_per_participant":22118400,"peak_rss_bytes":1307963392,"peer_interface_bytes":[{"rx":34442052,"tx":23385456},{"rx":23374496,"tx":34444814}],"rx_bytes":57816548,"samples":192,"strategy":"diloco","synchronizations":12,"tokens":384,"tokens_per_second":1.661134662179315,"trainable_parameters":460800,"training_seconds":231.16729109499988,"trial":1,"tx_bytes":57830270},{"checkpoint_seconds":20.360830527000417,"checkpoint_times":[7.204955538000149,6.52091478300008,6.634960206000187],"elapsed_seconds":298.53770799999984,"evaluation_loss":0.8045502379536629,"evaluation_tokens":48,"exact_with_eos":5,"final_training_loss":0.6772538125514984,"logical_tensor_bytes_per_participant":22118400,"peak_rss_bytes":1304059904,"peer_interface_bytes":[{"rx":34473200,"tx":23395278},{"rx":23385220,"tx":34475148}],"rx_bytes":57858420,"samples":192,"strategy":"diloco","synchronizations":12,"tokens":384,"tokens_per_second":1.4421407498474883,"trainable_parameters":460800,"training_seconds":266.2708199880001,"trial":2,"tx_bytes":57870426},{"checkpoint_seconds":19.669265042000006,"checkpoint_times":[6.380501457999799,6.631904942999881,6.656858641000326],"elapsed_seconds":232.15413191599873,"evaluation_loss":0.8045502379536629,"evaluation_tokens":48,"exact_with_eos":5,"final_training_loss":0.6772538125514984,"logical_tensor_bytes_per_participant":22118400,"peak_rss_bytes":1309380608,"peer_interface_bytes":[{"rx":34469720,"tx":23401486},{"rx":23392354,"tx":34473194}],"rx_bytes":57862074,"samples":192,"strategy":"diloco","synchronizations":12,"tokens":384,"tokens_per_second":1.7913457315517263,"trainable_parameters":460800,"training_seconds":214.36397968099982,"trial":3,"tx_bytes":57874680}]}},"parity":{"ddp2":3.129243850708008e-07,"diloco-parity":1.1920928955078125e-06,"fsdp2":3.129243850708008e-07,"grpo-diloco-parity":7.450580596923828e-08,"hsdp4":3.725290298461914e-07,"resize-ddp2":3.2782554626464844e-07,"resize-fsdp2":3.2782554626464844e-07,"resize-hsdp4":3.725290298461914e-07},"public_drift":{"fixed":5.555152893066406e-05,"gap":0.0006080865859985352,"mismatches":[35,38,40,41,42,43,44,45,46,47,48]},"public_speed":{"deepspeed":{"file":"public-deepspeed","gap":1.0251998901367188e-05,"native":39.95520586347457,"reference":40.00372772191268,"wins":4},"torch":{"file":"public-torch","gap":0.0,"native":23.92037989043184,"reference":25.338230748416102,"wins":2},"trl":{"file":"public-trl-rejected","gap":0.0006080865859985352,"rejected":[35,38,40,41,42,43,44,45,46,47,48]},"trl-shared":{"file":"public-trl-shared","gap":0.0,"native":44.29281589935268,"reference":44.15752038393356,"wins":3}},"quality":{"48":{"42":{"base":[0,10.425327817598978],"ddp":[11,0.6809439981977145],"diloco":[5,0.8006485191484293],"grpo":[9,0.6782351670165857],"grpo_diloco":[8,0.6895686884721121]},"43":{"base":[0,10.425327817598978],"ddp":[5,0.6795244415601095],"diloco":[7,0.8334894925355911],"grpo":[6,0.6867214776575565],"grpo_diloco":[6,0.6914892606437206]},"44":{"base":[0,10.425327817598978],"ddp":[7,0.6709668611486753],"diloco":[6,0.7903128812710444],"grpo":[11,0.6800307482481003],"grpo_diloco":[7,0.6982513107359409]}},"144":{"42":{"base":[0,10.425327817598978],"ddp":[14,0.5440002993564121],"diloco":[6,0.7497395277023315],"grpo":[17,0.3800359717036675],"grpo_diloco":[18,0.38688194659577374]},"43":{"base":[0,10.425327817598978],"ddp":[18,0.5634854737048348],"diloco":[11,0.6805687869588534],"grpo":[20,0.4581583002921737],"grpo_diloco":[20,0.4356185114205194]},"44":{"base":[0,10.425327817598978],"ddp":[15,0.6305472254171036],"diloco":[5,0.7760671973228455],"grpo":[17,0.5186501394103592],"grpo_diloco":[14,0.6894229464475453]}}},"recovery":{"controller":{"idle_seconds":0.3623,"recovered_step":4,"restart_seconds":3.9863},"drills":[["linux-wheel","fsdp","sft",2,1,3.6403],["linux-hsdp","hsdp","sft",4,4,7.4012],["linux-diloco","diloco","grpo",4,4,6.0399]],"replays":[["ddp","ddp","sft",2,5.5764],["fp16","fp16","sft",2,6.2972],["fsdp","fsdp","sft",2,6.0896],["hsdp","hsdp","sft",4,7.0237],["diloco","diloco","sft",2,4.3028],["grpo","ddp","grpo",2,3.8863],["fp16-grpo","fp16","grpo",2,3.6656],["diloco-grpo","diloco","grpo",2,3.4781]],"vm":{"completions":1024,"observed_step_at_loss":6,"recovered_step":4,"restart_seconds":93.3574}},"rollout":{"lengths":[65,104],"max_tv":8.938208338804543e-06,"rates":{"cache":65.75225644468057,"prefix":13.16422968875102,"shared":80.31957353931685}},"speed":{"plain":{"count":6,"hematrain":{"peak_cuda_bytes":0.0,"peak_rss_bytes":1208524800.0,"samples_per_second":10.902873994334943,"tokens_per_second":21.805747988669886,"trials":[23.79794304517989,13.306289432205919,17.53893832111009,22.07615371538258,21.53534226195719,23.689675467551417]},"max_gap":0.0,"torch":{"peak_cuda_bytes":0.0,"peak_rss_bytes":1384620032.0,"samples_per_second":8.371412848982033,"tokens_per_second":16.742825697964065,"trials":[23.45562757468269,17.48290992627914,12.030491600371437,14.643410475011105,16.00274146964899,27.20208059003409]}},"pretrained":{"count":6,"hematrain":{"peak_cuda_bytes":0.0,"peak_rss_bytes":1208270848.0,"samples_per_second":19.37357310315567,"tokens_per_second":38.74714620631134,"trials":[20.503335255926615,40.49122391407871,43.610884710427925,37.00306849854398,44.405845033754225,35.45554055757338]},"max_gap":9.524822235107422e-05,"trl":{"peak_cuda_bytes":0.0,"peak_rss_bytes":2030166016.0,"samples_per_second":13.8066133504736,"tokens_per_second":27.6132267009472,"trials":[32.058661339240146,26.14575515632527,20.911485353772328,27.418868572554246,27.807584829340154,29.897977235625373]}},"tiny":{"count":5,"hematrain":{"peak_cuda_bytes":0,"peak_rss_bytes":381878272,"samples_per_second":640.9827547583677,"tokens_per_second":21152.430907026133,"trials":[22141.43301622982,21152.430907026133,23893.63260711284,13332.931554202627,10653.13915130265]},"max_gap":1.430511474609375e-06,"trl":{"peak_cuda_bytes":0,"peak_rss_bytes":470171648,"samples_per_second":215.88088854885552,"tokens_per_second":7124.069322112232,"trials":[10898.068813960967,19297.80419086342,7124.069322112232,4315.861001490315,6370.569064344191]}},"zero":{"count":6,"deepspeed":{"peak_cuda_bytes":0.0,"peak_rss_bytes":1207820288.0,"samples_per_second":11.651580632524784,"tokens_per_second":23.303161265049567,"trials":[30.27194816459072,24.774120343581203,26.260740898759355,18.48885948511143,21.832202186517936,21.321102009837542]},"hematrain":{"peak_cuda_bytes":0.0,"peak_rss_bytes":1208664064.0,"samples_per_second":11.797764270346928,"tokens_per_second":23.595528540693856,"trials":[40.72155434302604,23.27753062587449,23.86922951702538,23.321827564362327,24.058229411342463,22.859540999339004]},"max_gap":8.64267349243164e-06}},"windows":[[2,0.7,{"42":14,"43":6,"44":9}],[2,0.1,{"42":11,"43":15,"44":9}],[4,0.7,{"42":6,"43":11,"44":5}],[4,0.2,{"42":8,"43":10,"44":11}],[8,0.7,{"42":9,"43":10,"44":9}],[8,0.3,{"42":10,"43":14,"44":9}]]};
+const el = id => document.getElementById(id);
+const state = {size:"smollm2", net:"limited", budget:"banking", speed:"plain"};
+const fmt = (n, places=1) => n.toLocaleString("en-US",{minimumFractionDigits:places,maximumFractionDigits:places});
+const link = (name, label) => '<a href="../benchmarks/results/' + name + '.json">' + label + '</a>';
+const row = cells => "<tr>" + cells.map(x => "<td>" + x + "</td>").join("") + "</tr>";
+const bar = (value, max, color) => '<div aria-hidden="true" class="track"><div class="fill ' + color +
+    '" style="width:' + (max ? 100*value/max : 0) + '%"></div></div>';
+const tier = ["ddp","diloco","grpo","grpo_diloco"];
+const names = {base:"Base model",ddp:"DDP · SFT",diloco:"DiLoCo · SFT",grpo:"DDP · GRPO",grpo_diloco:"DiLoCo · GRPO"};
+const bankTier=["base","ddp","fp16","diloco","diloco_lower","grpo","grpo_diloco"];
+const bankNames={...names,fp16:"DDP · SFT · FP16",diloco:"DiLoCo · SFT · 0.7",diloco_lower:"DiLoCo · SFT · 0.2"};
+const strategies = {ddp:"DDP",fp16:"DDP · FP16",fsdp:"FSDP",hsdp:"HSDP",diloco:"DiLoCo"};
+function network(){
+ const name = state.size+"-"+state.net;
+ const values = data.network[name], trial = Number(el("trial").value);
+ const a = values.ddp[trial], b = values.diloco[trial];
+ el("networkTitle").textContent = state.net === "limited" ? "5 Mbit/s and 20 ms added per egress" : "Unshaped virtual network";
+ const metrics = [
+  ["tx_bytes","Traffic sent","Whole run · both peers",n=>fmt(n/1e6,2)+" MB"],
+  ["training_seconds","Training time","Updates and checkpoints",n=>fmt(n,2)+" s"],
+  ["elapsed_seconds","Job time","Launcher to completion",n=>fmt(n,2)+" s"]
+ ];
+ el("traffic").innerHTML = metrics.map(([field,label,context,format])=>{
+  const scale = Math.max(a[field],b[field]);
+  const item = (v,kind,title) => '<div class="measure"><span>'+title+'</span><strong>'+format(v[field])+'</strong></div>'+bar(v[field],scale,kind);
+  return '<div class="metric"><h3>'+label+'</h3><div class="desc">'+context+'</div>'+item(a,"ddp","DDP")+item(b,"diloco","DiLoCo")+'</div>';
+ }).join("");
+ const diff = (1-b.tx_bytes/a.tx_bytes)*100;
+ el("change").textContent = "DiLoCo sent " + fmt(Math.abs(diff)) + (diff>=0 ? "% fewer bytes" : "% more bytes");
+ el("heldout").textContent = "Held-out loss · DDP "+fmt(a.evaluation_loss,3)+" / DiLoCo "+fmt(b.evaluation_loss,3)+
+   (state.size==="smollm2" ? " · Exact "+a.exact_with_eos+" vs "+b.exact_with_eos+" of 24" : " · 8 copy prompts");
+ el("networkData").href="../benchmarks/results/"+name+".json";
+ el("checkpointTime").textContent = "Time inside three checkpoints · DDP "+fmt(a.checkpoint_seconds,2)+
+   " s / DiLoCo "+fmt(b.checkpoint_seconds,2)+" s. These seconds are included in training time. DiLoCo collects optimizer state from each replica.";
+}
+function quality(){
+ const bank=state.budget==="banking", total=bank?160:24;
+ const seed=el("seed").value, group=bank?data.banking:data.quality[state.budget];
+ const labels=bank?bankNames:names;
+ el("qualityChart").classList.toggle("public",bank);
+ el("qualityData").href="../benchmarks/results/"+(bank?"banking":"pretrained")+".json";
+ el("qualityCaption").textContent=(bank?"Four intents · 160 test queries. DiLoCo SFT labels show the outer learning rate. ":"24 synthetic test tickets. ")+
+   "Both GRPO runs start from DDP SFT and sample 128 completions. DiLoCo synchronizes every four SFT steps or two GRPO batches.";
+ const score = k => seed==="0" ? Object.values(group).map(x=>x[k][0]).sort((a,b)=>a-b)[1] : group[seed][k][0];
+ el("qualityChart").innerHTML = (bank?bankTier:["base", ...tier]).map(k=>{
+   const n = score(k);
+   return '<div class="qrow"><span>'+labels[k]+'</span><div class="track" aria-hidden="true"><div class="fill '+
+     (k.includes("diloco")?"diloco":"ddp")+'" style="--cell:'+(100/Math.max(1,n))+'%;width:'+(100*n/total)+'%"></div></div><strong>'+n+' / '+total+'</strong></div>';
+ }).join("");
+ const delta = score("grpo")-score("ddp");
+ el("qualityTitle").textContent = "DDP · "+score("ddp")+" → "+score("grpo")+" correct";
+ el("qualityDetail").textContent = "After eight GRPO batches, "+(seed==="0"?"the median DDP score ":"the DDP score ")+(delta===0?"stayed the same.":(delta>0?"rose":"fell")+" by "+Math.abs(delta)+".")+
+   " DiLoCo GRPO scored "+score("grpo_diloco")+" out of "+total+(seed==="0"?" at the median.":" for this seed.");
+}
+function speed(){
+ const small = state.speed==="tiny", plain=state.speed==="plain", zero=state.speed==="zero", record = data.speed[state.speed];
+ const title=plain?"PyTorch DDP":zero?"ZeRO-2":"TRL";
+ el("baseline").textContent=title;
+ el("cpuTitle").textContent = small ? "Tiny copy task · 100 timed steps" : (plain||zero)?"SmolLM2 · 40 timed steps":"SmolLM2 · 8 timed steps in epoch one";
+ el("pairedCheck").textContent = record.count+" pairs checked";
+ const pair = [record.hematrain,plain?record.torch:zero?record.deepspeed:record.trl];
+ const f = n=>fmt(n,small ? 0 : 1);
+ el("speedRows").innerHTML = pair.map((r,i)=>row(["<b>"+(i?title:"HemaTrain")+"</b>",f(r.tokens_per_second),f(Math.min(...r.trials))+" – "+f(Math.max(...r.trials)),fmt(r.peak_rss_bytes/1048576,0)+" MiB"])).join("");
+ el("speedCaption").textContent = (small?"12 warmup updates, 26,400 timed target tokens.":(plain||zero)?"8 warmup updates, 320 timed target tokens. Both trainers project only target positions.":"8 warmup updates, 64 timed target tokens. This shorter window was measured after the 48-step rejection.")+
+    " Maximum absolute loss gap "+record.max_gap.toExponential(2)+".";
+ el("allSpeed").innerHTML=record.hematrain.trials.map((a,i)=>{
+   const b=pair[1].trials[i];
+   return row([i+1,i%2?title:"HemaTrain",f(a),f(b),fmt(a/b,2)+"×"]);
+ }).join("");
+ el("speedData").href="../benchmarks/results/"+(small?"cpu":plain?"cpu-torch":zero?"cpu-zero":"cpu-ddp")+".json";
+}
+function recovery(){
+ const r = data.recovery;
+ el("controller").textContent = "We killed the controller container during DDP. By "+fmt(r.controller.idle_seconds,2)+" s, both peers had stopped training and the lock was free. An explicit relaunch restored step "+r.controller.recovered_step+" at "+fmt(r.controller.restart_seconds,2)+" s and finished SFT and GRPO. The test closed the connections. Network partitions can behave differently.";
+ el("recoveryTime").textContent = fmt(r.vm.restart_seconds,2)+" s from power-off request to ready";
+ el("replays").innerHTML=r.replays.map(([key,method,phase,n,t])=>row([link("replay-"+key,strategies[method]),phase.toUpperCase(),n,fmt(t,2)+" s"])).join("");
+ el("drills").innerHTML=r.drills.map(([key,method,phase,n,m,t])=>row([link(key,strategies[method]),phase.toUpperCase(),n+" → "+m,fmt(t,2)+" s"])).join("");
+ const tests = [["ddp2","DDP · 2"],["fsdp2","FSDP · 2"],["hsdp4","HSDP · 4"],["diloco-parity","DiLoCo · SFT"],["grpo-diloco-parity","DiLoCo · GRPO"]];
+ tests.push(["resize-ddp2","DDP · 2 → 1 → 2"],["resize-fsdp2","FSDP · 2 → 1 → 2"],["resize-hsdp4","HSDP · 4 → 2 → 4"]);
+ el("numerics").innerHTML = tests.map(([id,label],i)=>row([link(id.startsWith("resize")?"resize":i<3?"parity":id,label),id.endsWith("-parity")?"Local AdamW + outer SGD":"One rank",data.parity[id].toExponential(3)])).join("");
+}
+for(const group of document.querySelectorAll("[data-choice]")){
+ const key = group.dataset.choice;
+ group.addEventListener("click", e=>{
+  if(!e.target.matches("button")) return;
+  state[key]=e.target.value;
+  for(const b of group.querySelectorAll("button")) b.setAttribute("aria-pressed",String(b===e.target));
+  if(key==="budget") quality(); else if(key==="speed") speed(); else network();
+ });
+}
+el("trial").addEventListener("change",network);
+el("seed").addEventListener("change",quality);
+el("promptBudget").textContent = "One CPU thread, SmolLM2, prompts of "+data.rollout.lengths.join(" and ")+" tokens. Four completions per prompt, 12 decode steps. Medians across six orders.";
+el("rolloutRates").innerHTML = [["prefix","Recompute full prefix"],["cache","Reuse KV cache"],["shared","Reuse KV cache and share prompt prefill"]].map(([k,name])=>row([name,fmt(data.rollout.rates[k])])).join("");
+el("probabilityCheck").textContent = "Tokens and masks matched in all trials. The warmup also compared full next-token distributions on live rows. Maximum total variation was "+data.rollout.max_tv.toExponential(2)+".";
+el("publicSpeed").innerHTML=[["torch","PyTorch DDP"],["deepspeed","ZeRO-2"],["trl","TRL · standard loss"],["trl-shared","TRL · shared loss"]].map(([kind,name])=>{
+ const record=data.public_speed[kind], failed=record.rejected;
+ return row([link(record.file,name),failed?"Rejected":fmt(record.native,2),failed?"—":fmt(record.reference,2),failed?"—":record.wins+" / 6",record.gap.toExponential(2)]);
+}).join("");
+el("publicDrift").textContent="We withheld the standard TRL timings after "+data.public_drift.mismatches.length+" loss mismatches. A single-process replay reproduced both traces. The largest gap at identical weights was "+fmt(data.public_drift.fixed,6)+".";
+el("warning").textContent = "No 48-step TRL speed claim on synthetic tickets. The original two-rank 135M run missed the loss tolerance at "+data.drift.mismatches.length+
+ " updates. A single-process replay reproduced both loss traces exactly. The maximum gap was "+fmt(data.drift.gap,6)+" across trajectories and "+fmt(data.drift.fixed,6)+" at identical weights.";
+el("bankScores").innerHTML=bankTier.map(k=>row([bankNames[k],...[42,43,44].map(seed=>{
+ const [count,nll]=data.banking[seed][k];
+ return count+" · "+fmt(nll,3);
+})])).join("");
+el("allQuality").innerHTML=Object.entries(data.quality).map(([budget,group])=>Object.entries(group).map(([seed,results])=>
+ row([budget,seed,...tier.map(k=>results[k][0]+" · "+fmt(results[k][1],3))])).join("")).join("");
+el("compression").innerHTML=["ddp","fp16"].map(k=>{
+ const r=data.compression.network[k][0];
+ return row([k==="ddp"?"FP32":"FP16",fmt(r.tx_bytes/1e6,2)+" MB",fmt(r.training_seconds,2)+" s",fmt(r.elapsed_seconds,2)+" s",fmt(r.evaluation_loss,3),r.exact_with_eos+" / 24"]);
+}).join("");
+el("intervals").innerHTML=row(["DDP","—",144,...[42,43,44].map(seed=>data.quality["144"][seed].ddp[0])])+
+ row(["DDP · FP16","—",144,...[42,43,44].map(seed=>data.compression.quality[seed])])+
+ data.windows.map(([width,rate,scores])=>row(["DiLoCo · "+width,rate,144/width,...[42,43,44].map(seed=>scores[seed])])).join("");
+el("indexCheck").textContent = "Across four JSONL shards (" + fmt(data.index.mib) + " MiB), the median rate was " +
+ fmt(data.index.blood) + " MiB/s with Blood and " + fmt(data.index.python) + " MiB/s with Python. Both returned the same fingerprint and every boundary for " +
+ fmt(data.index.rows,0) + " records.";
+recovery(); network(); quality(); speed();
+</script>
+</body>
+</html>

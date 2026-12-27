@@ -1,0 +1,113 @@
+namespace conductor
+
+// These transformations are pure. They cannot touch a training file, spawn a
+// process or read a secret. Only the outer driver gets those effects.
+@derive(std.Json)
+pub struct Node {
+    host: str,
+    address: str,
+}
+
+@derive(std.Json)
+pub struct Cluster {
+    nodes: Vec<Node>,
+    workers: u64,
+    replica_workers: u64 = 0,
+    target_nodes: u64,
+    min_nodes: u64,
+    global_batch: u64,
+    micro_batch: u64,
+    retries: u64,
+    port: u64,
+}
+
+@derive(std.Json)
+pub struct Job {
+    cluster: Cluster,
+}
+
+@derive(std.Json)
+pub struct Placement {
+    protocol: u64,
+    attempt: u64,
+    nodes: Vec<Node>,
+    workers: u64,
+    world: u64,
+    replica_workers: u64,
+    replicas: u64,
+    master: str,
+    port: u64,
+    micro_batch: u64,
+    accumulate: u64,
+    global_batch: u64,
+}
+
+pub fn validate(c: Cluster) -> str {
+    if c.nodes.len() == 0 || c.nodes.len() > 64 { return "choose 1..64 nodes" }
+    if c.min_nodes == 0 || c.min_nodes > c.target_nodes || c.target_nodes > c.nodes.len() {
+        return "expected 1 <= min_nodes <= target_nodes <= inventory size"
+    }
+    if c.workers == 0 || c.workers > 256 { return "workers per node must be 1..256" }
+    if c.replica_workers != 0 && c.workers % c.replica_workers != 0 {
+        return "replica_workers must divide workers on each host"
+    }
+    if c.retries > 32 { return "retries must be 0..32" }
+    if c.port < 1024 || c.port > 65535 || c.port + c.retries > 65535 {
+        return "reserve an unprivileged port for every attempt"
+    }
+    if c.micro_batch == 0 || c.micro_batch > 1048576 || c.global_batch == 0 || c.global_batch > 4294967296 {
+        return "invalid micro_batch or global_batch"
+    }
+    if c.global_batch % (c.target_nodes * c.workers * c.micro_batch) != 0 {
+        return "global_batch must divide evenly across target workers and micro_batch"
+    }
+    for i in 0..c.nodes.len() {
+        let node = c.nodes[i]
+        if node.host == "" || node.address == "" || node.host.starts_with("-") {
+            return "each node needs a valid host and rendezvous address"
+        }
+        for j in 0..i {
+            if c.nodes[j].host == node.host || c.nodes[j].address == node.address {
+                return "duplicate host or address"
+            }
+        }
+    }
+    ""
+}
+
+// Select the largest admissible world without changing optimizer semantics.
+// Ordered spares fill vacancies before we accept a smaller gang.
+pub fn place(c: Cluster, lost: Vec<str>, attempt: u64) -> Option<Placement> {
+    if validate(c) != "" || attempt > c.retries { return .None }
+    let live = Vec.new<Node>()
+    for n in c.nodes {
+        if !lost.contains(n.host) && live.len() < c.target_nodes {
+            live.push(n.clone())
+        }
+    }
+    let width = c.replica_workers
+    if width == 0 { width = c.workers }
+    let count = live.len()
+    while count >= c.min_nodes {
+        let world = count * c.workers
+        let portion = world * c.micro_batch
+        if c.global_batch % portion == 0 {
+            return .Some(Placement {
+                protocol: 2,
+                attempt: attempt,
+                nodes: live.slice(0, count),
+                workers: c.workers,
+                world: world,
+                replica_workers: width,
+                replicas: world / width,
+                master: live[0].address.clone(),
+                port: c.port + attempt,
+                micro_batch: c.micro_batch,
+                accumulate: c.global_batch / portion,
+                global_batch: c.global_batch,
+            })
+        }
+        count = count - 1
+    }
+    .None
+}

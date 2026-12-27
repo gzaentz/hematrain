@@ -1,0 +1,369 @@
+{
+  "topology": "isolated Linux containers on one Docker host",
+  "strategy": "diloco",
+  "spare": true,
+  "workers_per_host": 2,
+  "async_checkpoint": true,
+  "worker": "hematrain-0.1.0rc1-py3-none-any.whl",
+  "loss_phase": "grpo",
+  "qualify": {
+    "elapsed_seconds": 16.7605,
+    "events": [
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 4,
+        "bytes_per_input": 4,
+        "median_ms": 0.45703900013904786,
+        "worst_ms": 1.7610739996598568,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 4,
+        "bytes_per_input": 4,
+        "median_ms": 0.695267500304908,
+        "worst_ms": 1.8710739996095072,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 4,
+        "bytes_per_input": 1048576,
+        "median_ms": 1.234722500157659,
+        "worst_ms": 2.357487999688601,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 4,
+        "bytes_per_input": 1048576,
+        "median_ms": 1.7227825001100427,
+        "worst_ms": 2.0304899999246118,
+        "trials": 6
+      },
+      {
+        "event": "ready",
+        "attempt": 0,
+        "step": 0,
+        "cursor": {
+          "epoch": 0,
+          "position": 0
+        },
+        "world": 4,
+        "mode": "sft",
+        "strategy": "diloco",
+        "gradient_compression": "none",
+        "replicas": 2,
+        "replica_workers": 2,
+        "global_batch": 4,
+        "fingerprint": "5b99264610559d45df4002f5a64e06db6b64d661888bbcf13627d33f68fe1da9",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 91744
+      },
+      {
+        "event": "qualified",
+        "attempt": 0,
+        "world": 4,
+        "global_batch": 4,
+        "accumulate": 1,
+        "resumed_from": 0,
+        "next_cursor": {
+          "epoch": 0,
+          "position": 8
+        },
+        "device": "cpu",
+        "backend": "gloo",
+        "strategy": "diloco",
+        "peak_rss_bytes": 434053120,
+        "peak_cuda_bytes": 0,
+        "seconds": 0.03578720000041358,
+        "loss": 4.5782740116119385,
+        "grad_norm": 2.1677876710891724,
+        "tokens": 16,
+        "adapter_tensors": 10,
+        "weights_saved": false,
+        "local_steps": 2
+      },
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 4,
+        "bytes_per_input": 4,
+        "median_ms": 0.536330999693746,
+        "worst_ms": 6.386596999618632,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 4,
+        "bytes_per_input": 4,
+        "median_ms": 0.5983519999972486,
+        "worst_ms": 0.7963719999679597,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 4,
+        "bytes_per_input": 1048576,
+        "median_ms": 2.0434074995137053,
+        "worst_ms": 2.830987999914214,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 4,
+        "bytes_per_input": 1048576,
+        "median_ms": 2.4111770003401034,
+        "worst_ms": 2.876612999898498,
+        "trials": 6
+      },
+      {
+        "event": "ready",
+        "attempt": 1,
+        "step": 0,
+        "cursor": {
+          "epoch": 0,
+          "position": 0
+        },
+        "world": 4,
+        "mode": "sft",
+        "strategy": "diloco",
+        "gradient_compression": "none",
+        "replicas": 2,
+        "replica_workers": 2,
+        "global_batch": 4,
+        "fingerprint": "5b99264610559d45df4002f5a64e06db6b64d661888bbcf13627d33f68fe1da9",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 91744
+      },
+      {
+        "event": "qualified",
+        "attempt": 1,
+        "world": 4,
+        "global_batch": 4,
+        "accumulate": 1,
+        "resumed_from": 0,
+        "next_cursor": {
+          "epoch": 0,
+          "position": 8
+        },
+        "device": "cpu",
+        "backend": "gloo",
+        "strategy": "diloco",
+        "peak_rss_bytes": 433958912,
+        "peak_cuda_bytes": 0,
+        "seconds": 0.033633234000262746,
+        "loss": 4.5782740116119385,
+        "grad_norm": 2.1677876710891724,
+        "tokens": 16,
+        "adapter_tensors": 10,
+        "weights_saved": false,
+        "local_steps": 2
+      },
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 4,
+        "median_ms": 0.13549899995268788,
+        "worst_ms": 0.17958299940801226,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 4,
+        "median_ms": 0.12414500042723375,
+        "worst_ms": 0.16358199991373112,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 1048576,
+        "median_ms": 0.6774764997317106,
+        "worst_ms": 1.3913689999753842,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 1048576,
+        "median_ms": 0.4204985002616013,
+        "worst_ms": 0.5226230005064281,
+        "trials": 6
+      },
+      {
+        "event": "ready",
+        "attempt": 2,
+        "step": 0,
+        "cursor": {
+          "epoch": 0,
+          "position": 0
+        },
+        "world": 2,
+        "mode": "sft",
+        "strategy": "diloco",
+        "gradient_compression": "none",
+        "replicas": 1,
+        "replica_workers": 2,
+        "global_batch": 4,
+        "fingerprint": "5b99264610559d45df4002f5a64e06db6b64d661888bbcf13627d33f68fe1da9",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 91744
+      },
+      {
+        "event": "qualified",
+        "attempt": 2,
+        "world": 2,
+        "global_batch": 4,
+        "accumulate": 2,
+        "resumed_from": 0,
+        "next_cursor": {
+          "epoch": 0,
+          "position": 8
+        },
+        "device": "cpu",
+        "backend": "gloo",
+        "strategy": "diloco",
+        "peak_rss_bytes": 423272448,
+        "peak_cuda_bytes": 0,
+        "seconds": 0.024836530999891693,
+        "loss": 4.590833425521851,
+        "grad_norm": 1.802119255065918,
+        "tokens": 16,
+        "adapter_tensors": 10,
+        "weights_saved": false,
+        "local_steps": 2
+      }
+    ]
+  },
+  "sft": {
+    "elapsed_seconds": 5.5203,
+    "events": [
+      {
+        "event": "ready",
+        "attempt": 0,
+        "step": 0,
+        "cursor": {
+          "epoch": 0,
+          "position": 0
+        },
+        "world": 4,
+        "mode": "sft",
+        "strategy": "diloco",
+        "gradient_compression": "none",
+        "replicas": 2,
+        "replica_workers": 2,
+        "global_batch": 4,
+        "fingerprint": "5b99264610559d45df4002f5a64e06db6b64d661888bbcf13627d33f68fe1da9",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 91744
+      },
+      {
+        "event": "done",
+        "step": 24,
+        "resumed_from": 0,
+        "adapter": "/shared/copy/adapter-000000000024",
+        "seconds": 0.24250461900010123,
+        "tokens": 192,
+        "tokens_per_second": 791.7374967605044,
+        "samples": 96,
+        "final_loss": 1.317664086818695,
+        "peak_rss_bytes": 419803136,
+        "peak_cuda_bytes": 0
+      }
+    ]
+  },
+  "observed_step_at_loss": 6,
+  "durable_step_at_loss": 4,
+  "restart_seconds": 6.0399,
+  "recovered_step": 4,
+  "recovered_world": 4,
+  "grpo": {
+    "elapsed_seconds": 12.7838,
+    "events": [
+      {
+        "event": "ready",
+        "attempt": 0,
+        "step": 0,
+        "cursor": {
+          "epoch": 0,
+          "position": 0
+        },
+        "world": 4,
+        "mode": "grpo",
+        "strategy": "diloco",
+        "gradient_compression": "none",
+        "replicas": 2,
+        "replica_workers": 2,
+        "global_batch": 4,
+        "fingerprint": "7e987cd96b9dc25ac8124ce3edb69f14929745fa4b410bf74955e3d1d9830c1a",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 96640
+      },
+      {
+        "event": "ready",
+        "attempt": 1,
+        "step": 4,
+        "cursor": {
+          "epoch": 0,
+          "position": 16
+        },
+        "world": 4,
+        "mode": "grpo",
+        "strategy": "diloco",
+        "gradient_compression": "none",
+        "replicas": 2,
+        "replica_workers": 2,
+        "global_batch": 4,
+        "fingerprint": "7e987cd96b9dc25ac8124ce3edb69f14929745fa4b410bf74955e3d1d9830c1a",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 96640
+      },
+      {
+        "event": "done",
+        "step": 12,
+        "resumed_from": 4,
+        "adapter": "/shared/policy/adapter-000000000012",
+        "seconds": 0.251123459000155,
+        "tokens": 256,
+        "tokens_per_second": 1019.4188986535185,
+        "samples": 32,
+        "final_loss": -0.006537264242069796,
+        "peak_rss_bytes": 424493056,
+        "peak_cuda_bytes": 0
+      }
+    ]
+  },
+  "grpo_nonzero_reports": 6,
+  "grpo_total_reports": 6
+}

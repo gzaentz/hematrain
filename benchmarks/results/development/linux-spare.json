@@ -1,0 +1,341 @@
+{
+  "topology": "isolated Linux containers on one Docker host",
+  "strategy": "fsdp",
+  "spare": true,
+  "qualify": {
+    "elapsed_seconds": 73.8121,
+    "events": [
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 4,
+        "median_ms": 0.4274724999504542,
+        "worst_ms": 5.01520400030131,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 4,
+        "median_ms": 0.48443249988849857,
+        "worst_ms": 4.985829000361264,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 1048576,
+        "median_ms": 9.561351499996817,
+        "worst_ms": 15.787096000167367,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 1048576,
+        "median_ms": 3.2581899997694563,
+        "worst_ms": 6.110658000125113,
+        "trials": 6
+      },
+      {
+        "event": "ready",
+        "attempt": 0,
+        "step": 0,
+        "cursor": {
+          "epoch": 0,
+          "position": 0
+        },
+        "world": 2,
+        "mode": "sft",
+        "strategy": "fsdp",
+        "global_batch": 4,
+        "fingerprint": "440645ab6b43ebe20ee07a6dbdabb851efe022ffc7350fbf496a9ca87e0c8b8c",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 91744
+      },
+      {
+        "event": "qualified",
+        "attempt": 0,
+        "world": 2,
+        "global_batch": 4,
+        "accumulate": 2,
+        "resumed_from": 0,
+        "next_cursor": {
+          "epoch": 0,
+          "position": 4
+        },
+        "device": "cpu",
+        "backend": "gloo",
+        "strategy": "fsdp",
+        "peak_rss_bytes": 426000384,
+        "peak_cuda_bytes": 0,
+        "seconds": 0.36172040300016306,
+        "loss": 4.654719829559326,
+        "grad_norm": 1.8181184530258179,
+        "tokens": 8,
+        "adapter_tensors": 10,
+        "weights_saved": false
+      },
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 4,
+        "median_ms": 0.622772500037172,
+        "worst_ms": 1.083372000266536,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 4,
+        "median_ms": 0.3889725001045008,
+        "worst_ms": 2.4703389999558567,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 1048576,
+        "median_ms": 1.6550390000702464,
+        "worst_ms": 8.773481999924115,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 1048576,
+        "median_ms": 2.0181975000923558,
+        "worst_ms": 3.8123040003483766,
+        "trials": 6
+      },
+      {
+        "event": "ready",
+        "attempt": 1,
+        "step": 0,
+        "cursor": {
+          "epoch": 0,
+          "position": 0
+        },
+        "world": 2,
+        "mode": "sft",
+        "strategy": "fsdp",
+        "global_batch": 4,
+        "fingerprint": "440645ab6b43ebe20ee07a6dbdabb851efe022ffc7350fbf496a9ca87e0c8b8c",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 91744
+      },
+      {
+        "event": "qualified",
+        "attempt": 1,
+        "world": 2,
+        "global_batch": 4,
+        "accumulate": 2,
+        "resumed_from": 0,
+        "next_cursor": {
+          "epoch": 0,
+          "position": 4
+        },
+        "device": "cpu",
+        "backend": "gloo",
+        "strategy": "fsdp",
+        "peak_rss_bytes": 425668608,
+        "peak_cuda_bytes": 0,
+        "seconds": 5.7714635269999235,
+        "loss": 4.654719829559326,
+        "grad_norm": 1.8181184530258179,
+        "tokens": 8,
+        "adapter_tensors": 10,
+        "weights_saved": false
+      },
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 1,
+        "bytes_per_input": 4,
+        "median_ms": 4.375528999844391,
+        "worst_ms": 11.349905999850307,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 1,
+        "bytes_per_input": 4,
+        "median_ms": 0.6813259999489674,
+        "worst_ms": 26.10291299970413,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 1,
+        "bytes_per_input": 1048576,
+        "median_ms": 0.16399900005126256,
+        "worst_ms": 0.3250750000916014,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 1,
+        "bytes_per_input": 1048576,
+        "median_ms": 0.6663954998202826,
+        "worst_ms": 3.0170529998940765,
+        "trials": 6
+      },
+      {
+        "event": "ready",
+        "attempt": 2,
+        "step": 0,
+        "cursor": {
+          "epoch": 0,
+          "position": 0
+        },
+        "world": 1,
+        "mode": "sft",
+        "strategy": "fsdp",
+        "global_batch": 4,
+        "fingerprint": "440645ab6b43ebe20ee07a6dbdabb851efe022ffc7350fbf496a9ca87e0c8b8c",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 91744
+      },
+      {
+        "event": "qualified",
+        "attempt": 2,
+        "world": 1,
+        "global_batch": 4,
+        "accumulate": 4,
+        "resumed_from": 0,
+        "next_cursor": {
+          "epoch": 0,
+          "position": 4
+        },
+        "device": "cpu",
+        "backend": "gloo",
+        "strategy": "fsdp",
+        "peak_rss_bytes": 423526400,
+        "peak_cuda_bytes": 0,
+        "seconds": 0.2732755760002874,
+        "loss": 4.654719829559326,
+        "grad_norm": 1.8181183338165283,
+        "tokens": 8,
+        "adapter_tensors": 10,
+        "weights_saved": false
+      }
+    ]
+  },
+  "restart_seconds": 6.7099,
+  "recovered_step": 4,
+  "recovered_world": 2,
+  "sft": {
+    "elapsed_seconds": 27.2111,
+    "events": [
+      {
+        "event": "ready",
+        "attempt": 0,
+        "step": 0,
+        "cursor": {
+          "epoch": 0,
+          "position": 0
+        },
+        "world": 2,
+        "mode": "sft",
+        "strategy": "fsdp",
+        "global_batch": 4,
+        "fingerprint": "440645ab6b43ebe20ee07a6dbdabb851efe022ffc7350fbf496a9ca87e0c8b8c",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 91744
+      },
+      {
+        "event": "ready",
+        "attempt": 1,
+        "step": 4,
+        "cursor": {
+          "epoch": 0,
+          "position": 16
+        },
+        "world": 2,
+        "mode": "sft",
+        "strategy": "fsdp",
+        "global_batch": 4,
+        "fingerprint": "440645ab6b43ebe20ee07a6dbdabb851efe022ffc7350fbf496a9ca87e0c8b8c",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 91744
+      },
+      {
+        "event": "done",
+        "step": 24,
+        "resumed_from": 4,
+        "adapter": "/shared/copy/adapter-000000000024",
+        "seconds": 0.9106255859996963,
+        "tokens": 160,
+        "tokens_per_second": 175.70338727562762,
+        "samples": 80,
+        "final_loss": 0.7224512696266174,
+        "peak_rss_bytes": 422969344,
+        "peak_cuda_bytes": 0
+      }
+    ]
+  },
+  "grpo": {
+    "elapsed_seconds": 7.5569,
+    "events": [
+      {
+        "event": "ready",
+        "attempt": 0,
+        "step": 0,
+        "cursor": {
+          "epoch": 0,
+          "position": 0
+        },
+        "world": 2,
+        "mode": "grpo",
+        "strategy": "fsdp",
+        "global_batch": 4,
+        "fingerprint": "de4a80243cf337ac5588602ac48f4749fbd28a595b2578d4ec41fab7f427c062",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 96640
+      },
+      {
+        "event": "done",
+        "step": 12,
+        "resumed_from": 0,
+        "adapter": "/shared/policy/adapter-000000000012",
+        "seconds": 1.4219167449996348,
+        "tokens": 384,
+        "tokens_per_second": 270.0580054003785,
+        "samples": 48,
+        "final_loss": -0.017487727105617523,
+        "peak_rss_bytes": 431194112,
+        "peak_cuda_bytes": 0
+      }
+    ]
+  },
+  "grpo_nonzero_steps": 12
+}

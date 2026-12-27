@@ -1,0 +1,500 @@
+{
+  "topology": "isolated Linux containers on one Docker host",
+  "strategy": "diloco",
+  "spare": false,
+  "workers_per_host": 2,
+  "communication": {
+    "settings": {
+      "trials": 3,
+      "workers_per_host": 1,
+      "hosts": 2,
+      "dataset": "examples/compare/train.jsonl",
+      "held_out": [
+        10,
+        21,
+        32,
+        43,
+        54,
+        65,
+        76,
+        87
+      ],
+      "global_batch": 4,
+      "steps": 48,
+      "checkpoint_every": 16,
+      "lora_rank": 32,
+      "lora_alpha": 64,
+      "local_steps": 4,
+      "outer_lr": 0.7,
+      "outer_momentum": 0.9,
+      "lr": 0.002,
+      "seed": 42,
+      "targets": [
+        "q_proj",
+        "v_proj",
+        "lm_head"
+      ]
+    },
+    "measurement": "Whole-run eth0 counters include SSH, Gloo and other interface traffic. The shared checkpoint volume is local. Logical tensor bytes exclude metrics and protocol overhead and are not wire bytes. Evaluation uses eight synthetic held-out copy prompts outside the timed run.",
+    "median": {
+      "ddp": {
+        "elapsed_seconds": 15.85048208399894,
+        "training_seconds": 2.3553748969998196,
+        "tokens_per_second": 244.5470573426274,
+        "final_training_loss": 2.083841562271118,
+        "evaluation_loss": 2.0725917418797812,
+        "tx_bytes": 8283065,
+        "rx_bytes": 8258691,
+        "logical_tensor_bytes_per_participant": 3760128
+      },
+      "diloco": {
+        "elapsed_seconds": 42.78642979200049,
+        "training_seconds": 4.094815337999989,
+        "tokens_per_second": 140.66568390879695,
+        "final_training_loss": 2.24365396797657,
+        "evaluation_loss": 2.2657968997955322,
+        "tx_bytes": 2502901,
+        "rx_bytes": 2496381,
+        "logical_tensor_bytes_per_participant": 940032
+      }
+    },
+    "runs": [
+      {
+        "trial": 1,
+        "strategy": "ddp",
+        "elapsed_seconds": 25.45405991699954,
+        "training_seconds": 2.433301888999722,
+        "tokens": 576,
+        "samples": 192,
+        "tokens_per_second": 236.7153876812142,
+        "final_training_loss": 2.083841562271118,
+        "evaluation_loss": 2.0725917418797812,
+        "evaluation_tokens": 24,
+        "trainable_parameters": 19584,
+        "synchronizations": 48,
+        "logical_tensor_bytes_per_participant": 3760128,
+        "peer_interface_bytes": [
+          {
+            "tx": 4363701,
+            "rx": 3917582
+          },
+          {
+            "tx": 3919396,
+            "rx": 4341619
+          }
+        ],
+        "tx_bytes": 8283097,
+        "rx_bytes": 8259201
+      },
+      {
+        "trial": 1,
+        "strategy": "diloco",
+        "elapsed_seconds": 68.45250437499999,
+        "training_seconds": 4.265143099999932,
+        "tokens": 576,
+        "samples": 192,
+        "tokens_per_second": 135.0482238216132,
+        "final_training_loss": 2.24365396797657,
+        "evaluation_loss": 2.2657968997955322,
+        "evaluation_tokens": 24,
+        "trainable_parameters": 19584,
+        "synchronizations": 12,
+        "logical_tensor_bytes_per_participant": 940032,
+        "peer_interface_bytes": [
+          {
+            "tx": 1020781,
+            "rx": 1484162
+          },
+          {
+            "tx": 1483764,
+            "rx": 1014301
+          }
+        ],
+        "tx_bytes": 2504545,
+        "rx_bytes": 2498463
+      },
+      {
+        "trial": 2,
+        "strategy": "diloco",
+        "elapsed_seconds": 42.78642979200049,
+        "training_seconds": 4.094815337999989,
+        "tokens": 576,
+        "samples": 192,
+        "tokens_per_second": 140.66568390879695,
+        "final_training_loss": 2.24365396797657,
+        "evaluation_loss": 2.2657968997955322,
+        "evaluation_tokens": 24,
+        "trainable_parameters": 19584,
+        "synchronizations": 12,
+        "logical_tensor_bytes_per_participant": 940032,
+        "peer_interface_bytes": [
+          {
+            "tx": 1021015,
+            "rx": 1482304
+          },
+          {
+            "tx": 1481886,
+            "rx": 1014077
+          }
+        ],
+        "tx_bytes": 2502901,
+        "rx_bytes": 2496381
+      },
+      {
+        "trial": 2,
+        "strategy": "ddp",
+        "elapsed_seconds": 6.979265959000259,
+        "training_seconds": 0.8289794669999537,
+        "tokens": 576,
+        "samples": 192,
+        "tokens_per_second": 694.8302375745479,
+        "final_training_loss": 2.083841562271118,
+        "evaluation_loss": 2.0725917418797812,
+        "evaluation_tokens": 24,
+        "trainable_parameters": 19584,
+        "synchronizations": 48,
+        "logical_tensor_bytes_per_participant": 3760128,
+        "peer_interface_bytes": [
+          {
+            "tx": 4362761,
+            "rx": 3914912
+          },
+          {
+            "tx": 3917642,
+            "rx": 4340787
+          }
+        ],
+        "tx_bytes": 8280403,
+        "rx_bytes": 8255699
+      },
+      {
+        "trial": 3,
+        "strategy": "ddp",
+        "elapsed_seconds": 15.85048208399894,
+        "training_seconds": 2.3553748969998196,
+        "tokens": 576,
+        "samples": 192,
+        "tokens_per_second": 244.5470573426274,
+        "final_training_loss": 2.083841562271118,
+        "evaluation_loss": 2.0725917418797812,
+        "evaluation_tokens": 24,
+        "trainable_parameters": 19584,
+        "synchronizations": 48,
+        "logical_tensor_bytes_per_participant": 3760128,
+        "peer_interface_bytes": [
+          {
+            "tx": 4363939,
+            "rx": 3917540
+          },
+          {
+            "tx": 3919126,
+            "rx": 4341151
+          }
+        ],
+        "tx_bytes": 8283065,
+        "rx_bytes": 8258691
+      },
+      {
+        "trial": 3,
+        "strategy": "diloco",
+        "elapsed_seconds": 5.804352416998881,
+        "training_seconds": 0.5750305960000333,
+        "tokens": 576,
+        "samples": 192,
+        "tokens_per_second": 1001.685830296179,
+        "final_training_loss": 2.24365396797657,
+        "evaluation_loss": 2.2657968997955322,
+        "evaluation_tokens": 24,
+        "trainable_parameters": 19584,
+        "synchronizations": 12,
+        "logical_tensor_bytes_per_participant": 940032,
+        "peer_interface_bytes": [
+          {
+            "tx": 1015945,
+            "rx": 1479590
+          },
+          {
+            "tx": 1479748,
+            "rx": 1008925
+          }
+        ],
+        "tx_bytes": 2495693,
+        "rx_bytes": 2488515
+      }
+    ]
+  },
+  "qualify": {
+    "elapsed_seconds": 16.3094,
+    "events": [
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 4,
+        "bytes_per_input": 4,
+        "median_ms": 0.5114660000344884,
+        "worst_ms": 0.7069599996611942,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 4,
+        "bytes_per_input": 4,
+        "median_ms": 0.49331750028613897,
+        "worst_ms": 2.5962969998545304,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 4,
+        "bytes_per_input": 1048576,
+        "median_ms": 1.3026334997903177,
+        "worst_ms": 1.8098299997291178,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 4,
+        "bytes_per_input": 1048576,
+        "median_ms": 1.9127865000427846,
+        "worst_ms": 2.2428679999393353,
+        "trials": 6
+      },
+      {
+        "event": "ready",
+        "attempt": 0,
+        "step": 0,
+        "cursor": {
+          "epoch": 0,
+          "position": 0
+        },
+        "world": 4,
+        "mode": "sft",
+        "strategy": "diloco",
+        "replicas": 2,
+        "replica_workers": 2,
+        "global_batch": 4,
+        "fingerprint": "5b99264610559d45df4002f5a64e06db6b64d661888bbcf13627d33f68fe1da9",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 91744
+      },
+      {
+        "event": "qualified",
+        "attempt": 0,
+        "world": 4,
+        "global_batch": 4,
+        "accumulate": 1,
+        "resumed_from": 0,
+        "next_cursor": {
+          "epoch": 0,
+          "position": 8
+        },
+        "device": "cpu",
+        "backend": "gloo",
+        "strategy": "diloco",
+        "peak_rss_bytes": 440037376,
+        "peak_cuda_bytes": 0,
+        "seconds": 0.052355130999785615,
+        "loss": 4.5782740116119385,
+        "grad_norm": 2.1677876710891724,
+        "tokens": 16,
+        "adapter_tensors": 10,
+        "weights_saved": false,
+        "local_steps": 2
+      },
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 4,
+        "median_ms": 0.4096059999483259,
+        "worst_ms": 0.4481339997255418,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 4,
+        "median_ms": 0.23177699995358125,
+        "worst_ms": 0.282932999652985,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_reduce",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 1048576,
+        "median_ms": 0.6566990000465012,
+        "worst_ms": 0.7529889999204897,
+        "trials": 6
+      },
+      {
+        "event": "probe",
+        "collective": "all_gather",
+        "backend": "gloo",
+        "world": 2,
+        "bytes_per_input": 1048576,
+        "median_ms": 0.6742860000485962,
+        "worst_ms": 1.920899000197096,
+        "trials": 6
+      },
+      {
+        "event": "ready",
+        "attempt": 1,
+        "step": 0,
+        "cursor": {
+          "epoch": 0,
+          "position": 0
+        },
+        "world": 2,
+        "mode": "sft",
+        "strategy": "diloco",
+        "replicas": 1,
+        "replica_workers": 2,
+        "global_batch": 4,
+        "fingerprint": "5b99264610559d45df4002f5a64e06db6b64d661888bbcf13627d33f68fe1da9",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 91744
+      },
+      {
+        "event": "qualified",
+        "attempt": 1,
+        "world": 2,
+        "global_batch": 4,
+        "accumulate": 2,
+        "resumed_from": 0,
+        "next_cursor": {
+          "epoch": 0,
+          "position": 8
+        },
+        "device": "cpu",
+        "backend": "gloo",
+        "strategy": "diloco",
+        "peak_rss_bytes": 426631168,
+        "peak_cuda_bytes": 0,
+        "seconds": 0.04799265999963609,
+        "loss": 4.590833425521851,
+        "grad_norm": 1.802119255065918,
+        "tokens": 16,
+        "adapter_tensors": 10,
+        "weights_saved": false,
+        "local_steps": 2
+      }
+    ]
+  },
+  "restart_seconds": 6.3338,
+  "recovered_step": 4,
+  "recovered_world": 2,
+  "sft": {
+    "elapsed_seconds": 20.702,
+    "events": [
+      {
+        "event": "ready",
+        "attempt": 0,
+        "step": 0,
+        "cursor": {
+          "epoch": 0,
+          "position": 0
+        },
+        "world": 4,
+        "mode": "sft",
+        "strategy": "diloco",
+        "replicas": 2,
+        "replica_workers": 2,
+        "global_batch": 4,
+        "fingerprint": "5b99264610559d45df4002f5a64e06db6b64d661888bbcf13627d33f68fe1da9",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 91744
+      },
+      {
+        "event": "warning",
+        "reason": "replica_layout_changed",
+        "step": 4,
+        "advice": "Restored outer momentum and reset replica-local AdamW state."
+      },
+      {
+        "event": "ready",
+        "attempt": 1,
+        "step": 4,
+        "cursor": {
+          "epoch": 0,
+          "position": 16
+        },
+        "world": 2,
+        "mode": "sft",
+        "strategy": "diloco",
+        "replicas": 1,
+        "replica_workers": 2,
+        "global_batch": 4,
+        "fingerprint": "5b99264610559d45df4002f5a64e06db6b64d661888bbcf13627d33f68fe1da9",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 91744
+      },
+      {
+        "event": "done",
+        "step": 24,
+        "resumed_from": 4,
+        "adapter": "/shared/copy/adapter-000000000024",
+        "seconds": 0.2108851779998986,
+        "tokens": 160,
+        "tokens_per_second": 758.70671195335,
+        "samples": 80,
+        "final_loss": 0.9569940567016602,
+        "peak_rss_bytes": 418295808,
+        "peak_cuda_bytes": 0
+      }
+    ]
+  },
+  "grpo": {
+    "elapsed_seconds": 5.3955,
+    "events": [
+      {
+        "event": "ready",
+        "attempt": 0,
+        "step": 0,
+        "cursor": {
+          "epoch": 0,
+          "position": 0
+        },
+        "world": 2,
+        "mode": "grpo",
+        "strategy": "ddp",
+        "replicas": 1,
+        "replica_workers": 2,
+        "global_batch": 4,
+        "fingerprint": "3281c3d51df18858edef8d1daf7e1ec5e82494c0e7b72defd8bbbf750105902e",
+        "indexer": "blood",
+        "trainable": 4896,
+        "total": 96640
+      },
+      {
+        "event": "done",
+        "step": 12,
+        "resumed_from": 0,
+        "adapter": "/shared/policy/adapter-000000000012",
+        "seconds": 0.5173222090002128,
+        "tokens": 384,
+        "tokens_per_second": 742.2840027342457,
+        "samples": 48,
+        "final_loss": -0.0016960501670837402,
+        "peak_rss_bytes": 423260160,
+        "peak_cuda_bytes": 0
+      }
+    ]
+  },
+  "grpo_nonzero_steps": 12
+}

@@ -1,0 +1,30 @@
+{
+  "mode": "sft",
+  "strategy": "diloco",
+  "gradient_compression": "none",
+  "world": 2,
+  "replica_workers": 1,
+  "signal": "SIGKILL",
+  "after_step": 6,
+  "async_checkpoint": false,
+  "resumed_step": 4,
+  "restart_seconds": 4.3028,
+  "final_step": 12,
+  "adapter_tensors": 10,
+  "losses": [
+    4.592600584030151,
+    4.294632077217102,
+    3.8379778265953064,
+    2.711270749568939,
+    1.6406778693199158,
+    1.3500774800777435
+  ],
+  "exact_match": [
+    "adapter",
+    "optimizer",
+    "rng",
+    "data_cursor",
+    "export",
+    "losses"
+  ]
+}

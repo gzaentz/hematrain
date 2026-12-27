@@ -1,0 +1,10 @@
+include README.md COPYRIGHT CHANGELOG.md SECURITY.md Makefile uv.lock
+recursive-include benchmarks *.md *.json *.py *.html
+recursive-include conductor *.blood AGENTS.md .gitattributes .gitignore
+recursive-include docs *.md *.html
+recursive-include examples *.json *.jsonl
+recursive-include tests *.py *Dockerfile x86_64-linux-gnu-clang
+recursive-include tools *.py
+recursive-include third_party/blood LICENSE *.txt *.md
+global-exclude *.pyc *.pyo
+prune conductor/.blood

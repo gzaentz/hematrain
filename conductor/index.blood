@@ -1,0 +1,94 @@
+namespace conductor
+
+// Streaming index protocol. A reader gets exactly one byte stream, never a
+// path, directory handle, environment variable, process or network service.
+// Emit little-endian, exclusive record ends following an initial zero.
+@derive(Copy)
+struct Scan {
+    at: u64 = 0,
+    previous: u64 = 0,
+    content: bool = false,
+    line: u64 = 1,
+}
+
+fn record(mut s: Scan, mut out: std.bytes.Bytes) -> bool {
+    if !s.content { return false }
+    out.push_u64_le(s.at)
+    s.previous = s.at
+    s.content = false
+    s.line = s.line + 1
+    true
+}
+
+fn chunk(mut s: Scan, bytes: [u8], mut out: std.bytes.Bytes) -> bool {
+    let i: u64 = 0
+    while i < bytes.len() {
+        let stop = std.bytes.find_byte(bytes, i, bytes.len(), '\n')
+        if !s.content {
+            for j in i..stop {
+                let b = bytes[j]
+                if b != 32 && (b < 9 || b > 13) {
+                    s.content = true
+                    break
+                }
+            }
+        }
+        s.at = s.at + (stop - i)
+        i = stop
+        if stop < bytes.len() {
+            i = i + 1
+            s.at = s.at + 1
+        }
+        if s.at - s.previous > 8388608 { return false }
+        if stop < bytes.len() && !record(mut s, mut out) { return false }
+    }
+    true
+}
+
+pub fn index_stream() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let s = Scan {}
+    let input = std.bytes.Bytes.with_capacity(262144)
+    let out = std.bytes.Bytes.with_capacity(65536)
+    out.push_u64_le(0)
+    loop {
+        input.clear()
+        let n = std.sys.Stdio.read_in_max(mut input, 262144)?
+        if n == 0 { break }
+        if !chunk(mut s, input.view_of(), mut out) {
+            let line = s.line
+            std.sys.Stdio.eprintln("blank or overlong JSONL record at line $line")
+            return 2
+        }
+        if out.len() >= 65536 {
+            std.sys.Stdio.write_out(out.view_of())?
+            out.clear()
+        }
+    }
+    if s.at > s.previous && !record(mut s, mut out) {
+        std.sys.Stdio.eprintln("blank final input line")
+        return 2
+    }
+    std.sys.Stdio.write_out(out.view_of())?
+    0
+}
+
+test "newlines split across reads and missing final newline" {
+    let s = Scan {}
+    let bytes = std.bytes.Bytes.new()
+    assert chunk(mut s, "abc\r", mut bytes)
+    assert chunk(mut s, "\nd\n \t", mut bytes)
+    assert chunk(mut s, "x", mut bytes)
+    assert record(mut s, mut bytes)
+    assert bytes.len() == 24
+    assert bytes.byte(0) == 5
+    assert bytes.byte(8) == 7
+    assert bytes.byte(16) == 10
+}
+
+test "blank rows and outsize records are refused" {
+    let s = Scan {}
+    let output = std.bytes.Bytes.new()
+    assert !chunk(mut s, "ok\n \r\n", mut output)
+    let large = Scan { at: 8388608, content: true }
+    assert !chunk(mut large, "\n", mut output)
+}

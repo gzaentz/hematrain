@@ -1,0 +1,191 @@
+{
+  "snapshot": "HuggingFaceTB/SmolLM2-135M-Instruct",
+  "revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+  "device": "cpu",
+  "machine": "arm64",
+  "torch": "2.16.0",
+  "threads": 1,
+  "prompt_tokens": [
+    65,
+    104
+  ],
+  "generations": 4,
+  "decode_steps": 12,
+  "max_allowed_total_variation": 0.0001,
+  "max_allowed_logp_gap": 0.0002,
+  "warmup": {
+    "seed": 40,
+    "order": [
+      "prefix",
+      "cache",
+      "shared"
+    ],
+    "valid_tokens": 96,
+    "prefix": {
+      "max_total_variation": 0.0,
+      "max_logp_gap": 0.0,
+      "distributions": 96
+    },
+    "cache": {
+      "max_total_variation": 8.938208338804543e-06,
+      "max_logp_gap": 2.3365020751953125e-05,
+      "distributions": 96
+    },
+    "shared": {
+      "max_total_variation": 8.938208338804543e-06,
+      "max_logp_gap": 2.3365020751953125e-05,
+      "distributions": 96
+    }
+  },
+  "trials": [
+    {
+      "seed": 41,
+      "order": [
+        "prefix",
+        "cache",
+        "shared"
+      ],
+      "valid_tokens": 96,
+      "prefix": {
+        "seconds": 7.437706999997317,
+        "tokens_per_second": 12.90720379278649,
+        "max_logp_gap": 0.0
+      },
+      "cache": {
+        "seconds": 1.3996717080008239,
+        "tokens_per_second": 68.58751195101208,
+        "max_logp_gap": 1.1682510375976562e-05
+      },
+      "shared": {
+        "seconds": 1.4322122500016121,
+        "tokens_per_second": 67.02917113011144,
+        "max_logp_gap": 1.1682510375976562e-05
+      }
+    },
+    {
+      "seed": 42,
+      "order": [
+        "prefix",
+        "shared",
+        "cache"
+      ],
+      "valid_tokens": 96,
+      "prefix": {
+        "seconds": 7.855859082999814,
+        "tokens_per_second": 12.220178466253971,
+        "max_logp_gap": 0.0
+      },
+      "cache": {
+        "seconds": 1.3343584159993043,
+        "tokens_per_second": 71.94468806052035,
+        "max_logp_gap": 1.6570091247558594e-05
+      },
+      "shared": {
+        "seconds": 1.1641682919980667,
+        "tokens_per_second": 82.46230434195628,
+        "max_logp_gap": 1.6570091247558594e-05
+      }
+    },
+    {
+      "seed": 43,
+      "order": [
+        "cache",
+        "prefix",
+        "shared"
+      ],
+      "valid_tokens": 96,
+      "prefix": {
+        "seconds": 7.143365415999142,
+        "tokens_per_second": 13.439043701304547,
+        "max_logp_gap": 0.0
+      },
+      "cache": {
+        "seconds": 2.1527374170000257,
+        "tokens_per_second": 44.59438445297337,
+        "max_logp_gap": 1.6570091247558594e-05
+      },
+      "shared": {
+        "seconds": 1.2559552500024438,
+        "tokens_per_second": 76.43584435019736,
+        "max_logp_gap": 1.6570091247558594e-05
+      }
+    },
+    {
+      "seed": 44,
+      "order": [
+        "cache",
+        "shared",
+        "prefix"
+      ],
+      "valid_tokens": 96,
+      "prefix": {
+        "seconds": 7.341864957998041,
+        "tokens_per_second": 13.075696781295335,
+        "max_logp_gap": 0.0
+      },
+      "cache": {
+        "seconds": 1.7134460829984164,
+        "tokens_per_second": 56.02744139576683,
+        "max_logp_gap": 2.2411346435546875e-05
+      },
+      "shared": {
+        "seconds": 1.2279851249986677,
+        "tokens_per_second": 78.17684273667741,
+        "max_logp_gap": 2.2411346435546875e-05
+      }
+    },
+    {
+      "seed": 45,
+      "order": [
+        "shared",
+        "prefix",
+        "cache"
+      ],
+      "valid_tokens": 96,
+      "prefix": {
+        "seconds": 7.243772707999597,
+        "tokens_per_second": 13.252762596206704,
+        "max_logp_gap": 0.0
+      },
+      "cache": {
+        "seconds": 1.5258197080001992,
+        "tokens_per_second": 62.91700093834905,
+        "max_logp_gap": 2.1696090698242188e-05
+      },
+      "shared": {
+        "seconds": 0.9776004170016677,
+        "tokens_per_second": 98.19963078006363,
+        "max_logp_gap": 2.1696090698242188e-05
+      }
+    },
+    {
+      "seed": 46,
+      "order": [
+        "shared",
+        "cache",
+        "prefix"
+      ],
+      "valid_tokens": 96,
+      "prefix": {
+        "seconds": 7.020282041001337,
+        "tokens_per_second": 13.6746642712245,
+        "max_logp_gap": 0.0
+      },
+      "cache": {
+        "seconds": 1.3423282080002537,
+        "tokens_per_second": 71.51753157524487,
+        "max_logp_gap": 2.2411346435546875e-05
+      },
+      "shared": {
+        "seconds": 1.067551791002188,
+        "tokens_per_second": 89.92537955453932,
+        "max_logp_gap": 2.2411346435546875e-05
+      }
+    }
+  ],
+  "median_tokens_per_second": {
+    "prefix": 13.16422968875102,
+    "cache": 65.75225644468057,
+    "shared": 80.31957353931685
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "cluster": {
+    "nodes": [
+      {
+        "host": "trainer@gpu-a",
+        "address": "10.40.0.11"
+      },
+      {
+        "host": "trainer@gpu-b",
+        "address": "10.40.0.12"
+      },
+      {
+        "host": "trainer@gpu-spare",
+        "address": "10.40.0.13"
+      }
+    ],
+    "workers": 4,
+    "target_nodes": 2,
+    "min_nodes": 1,
+    "global_batch": 16,
+    "micro_batch": 1,
+    "retries": 4,
+    "port": 29650
+  },
+  "train": {
+    "mode": "grpo",
+    "strategy": "hsdp",
+    "device": "cuda",
+    "dtype": "bfloat16",
+    "model": "/mnt/models/llama",
+    "data": "/mnt/data/rl",
+    "shards": [
+      "prompts.jsonl"
+    ],
+    "output": "/mnt/shared/runs/domain-grpo",
+    "steps": 100,
+    "max_length": 512,
+    "lora_rank": 16,
+    "lora_alpha": 32,
+    "targets": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj"
+    ],
+    "lr": 5e-06,
+    "clip": 1.0,
+    "prefetch": 3,
+    "timeout_seconds": 600,
+    "async_checkpoint": true,
+    "checkpoint_every": 5,
+    "keep_last": 4,
+    "adapter": "/mnt/shared/runs/domain-sft/adapter-000000000500",
+    "generations": 4,
+    "max_new_tokens": 96,
+    "temperature": 0.9,
+    "beta": 0.02,
+    "kl_reference": "initial",
+    "clip_epsilon": 0.2,
+    "policy_updates": 2
+  }
+}

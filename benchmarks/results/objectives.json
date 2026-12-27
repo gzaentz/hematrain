@@ -1,0 +1,400 @@
+{
+  "snapshot": "HuggingFaceTB/SmolLM2-135M-Instruct",
+  "revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+  "steps": 48,
+  "device": "cpu",
+  "seed": 42,
+  "max_same_weight_abs_loss_difference": 5.614757537841797e-05,
+  "max_same_weight_relative_gradient_l2": 0.0009685938712209463,
+  "max_separate_trajectory_abs_loss_difference": 0.00020676851272583008,
+  "max_abs_difference_against_distributed_trace": {
+    "hematrain": 0.0,
+    "trl": 0.0
+  },
+  "rows": [
+    {
+      "step": 1,
+      "hematrain": 11.370675086975098,
+      "trl": 11.370710372924805,
+      "trl_at_hematrain_weights": 11.370710372924805,
+      "same_weight_abs_loss_difference": 3.528594970703125e-05,
+      "same_weight_relative_gradient_l2": 1.3007117559027392e-05
+    },
+    {
+      "step": 2,
+      "hematrain": 10.150430679321289,
+      "trl": 10.150466918945312,
+      "trl_at_hematrain_weights": 10.150466918945312,
+      "same_weight_abs_loss_difference": 3.62396240234375e-05,
+      "same_weight_relative_gradient_l2": 1.3383828445512336e-05
+    },
+    {
+      "step": 3,
+      "hematrain": 8.201652526855469,
+      "trl": 8.201693534851074,
+      "trl_at_hematrain_weights": 8.201685905456543,
+      "same_weight_abs_loss_difference": 3.337860107421875e-05,
+      "same_weight_relative_gradient_l2": 1.111895380745409e-05
+    },
+    {
+      "step": 4,
+      "hematrain": 6.4911627769470215,
+      "trl": 6.491211891174316,
+      "trl_at_hematrain_weights": 6.49119758605957,
+      "same_weight_abs_loss_difference": 3.4809112548828125e-05,
+      "same_weight_relative_gradient_l2": 9.79220203589648e-06
+    },
+    {
+      "step": 5,
+      "hematrain": 5.142818450927734,
+      "trl": 5.142856121063232,
+      "trl_at_hematrain_weights": 5.142850875854492,
+      "same_weight_abs_loss_difference": 3.24249267578125e-05,
+      "same_weight_relative_gradient_l2": 1.2292358405829873e-05
+    },
+    {
+      "step": 6,
+      "hematrain": 3.4058618545532227,
+      "trl": 3.4059200286865234,
+      "trl_at_hematrain_weights": 3.4058985710144043,
+      "same_weight_abs_loss_difference": 3.6716461181640625e-05,
+      "same_weight_relative_gradient_l2": 3.462688982835971e-05
+    },
+    {
+      "step": 7,
+      "hematrain": 3.2297890186309814,
+      "trl": 3.2298474311828613,
+      "trl_at_hematrain_weights": 3.2298383712768555,
+      "same_weight_abs_loss_difference": 4.935264587402344e-05,
+      "same_weight_relative_gradient_l2": 0.00014823413221165538
+    },
+    {
+      "step": 8,
+      "hematrain": 2.4582483768463135,
+      "trl": 2.458322286605835,
+      "trl_at_hematrain_weights": 2.458291530609131,
+      "same_weight_abs_loss_difference": 4.315376281738281e-05,
+      "same_weight_relative_gradient_l2": 6.79137374390848e-05
+    },
+    {
+      "step": 9,
+      "hematrain": 1.7738693952560425,
+      "trl": 1.7739624977111816,
+      "trl_at_hematrain_weights": 1.773925542831421,
+      "same_weight_abs_loss_difference": 5.614757537841797e-05,
+      "same_weight_relative_gradient_l2": 0.00013380010204855353
+    },
+    {
+      "step": 10,
+      "hematrain": 1.7469747066497803,
+      "trl": 1.7470699548721313,
+      "trl_at_hematrain_weights": 1.7470228672027588,
+      "same_weight_abs_loss_difference": 4.8160552978515625e-05,
+      "same_weight_relative_gradient_l2": 7.930192077765241e-05
+    },
+    {
+      "step": 11,
+      "hematrain": 1.4810550212860107,
+      "trl": 1.4811413288116455,
+      "trl_at_hematrain_weights": 1.4811038970947266,
+      "same_weight_abs_loss_difference": 4.887580871582031e-05,
+      "same_weight_relative_gradient_l2": 7.862750499043614e-05
+    },
+    {
+      "step": 12,
+      "hematrain": 1.1931726932525635,
+      "trl": 1.193235993385315,
+      "trl_at_hematrain_weights": 1.1932228803634644,
+      "same_weight_abs_loss_difference": 5.0187110900878906e-05,
+      "same_weight_relative_gradient_l2": 0.0002113807713612914
+    },
+    {
+      "step": 13,
+      "hematrain": 1.131052851676941,
+      "trl": 1.1310913562774658,
+      "trl_at_hematrain_weights": 1.131098985671997,
+      "same_weight_abs_loss_difference": 4.6133995056152344e-05,
+      "same_weight_relative_gradient_l2": 0.0002755362947937101
+    },
+    {
+      "step": 14,
+      "hematrain": 0.8339507579803467,
+      "trl": 0.8339986801147461,
+      "trl_at_hematrain_weights": 0.8339946866035461,
+      "same_weight_abs_loss_difference": 4.392862319946289e-05,
+      "same_weight_relative_gradient_l2": 0.0004021571949124336
+    },
+    {
+      "step": 15,
+      "hematrain": 0.6927304863929749,
+      "trl": 0.6927734613418579,
+      "trl_at_hematrain_weights": 0.6927750110626221,
+      "same_weight_abs_loss_difference": 4.45246696472168e-05,
+      "same_weight_relative_gradient_l2": 0.000922531180549413
+    },
+    {
+      "step": 16,
+      "hematrain": 0.7728636860847473,
+      "trl": 0.7729003429412842,
+      "trl_at_hematrain_weights": 0.7729036808013916,
+      "same_weight_abs_loss_difference": 3.999471664428711e-05,
+      "same_weight_relative_gradient_l2": 0.0009685938712209463
+    },
+    {
+      "step": 17,
+      "hematrain": 0.7589195370674133,
+      "trl": 0.758948802947998,
+      "trl_at_hematrain_weights": 0.7589573264122009,
+      "same_weight_abs_loss_difference": 3.7789344787597656e-05,
+      "same_weight_relative_gradient_l2": 0.0006156513118185103
+    },
+    {
+      "step": 18,
+      "hematrain": 0.7347098588943481,
+      "trl": 0.734744131565094,
+      "trl_at_hematrain_weights": 0.7347455024719238,
+      "same_weight_abs_loss_difference": 3.5643577575683594e-05,
+      "same_weight_relative_gradient_l2": 0.0006566853262484074
+    },
+    {
+      "step": 19,
+      "hematrain": 0.7725534439086914,
+      "trl": 0.7725907564163208,
+      "trl_at_hematrain_weights": 0.7725882530212402,
+      "same_weight_abs_loss_difference": 3.4809112548828125e-05,
+      "same_weight_relative_gradient_l2": 0.000465703516965732
+    },
+    {
+      "step": 20,
+      "hematrain": 0.7439423203468323,
+      "trl": 0.7439556121826172,
+      "trl_at_hematrain_weights": 0.7439740896224976,
+      "same_weight_abs_loss_difference": 3.17692756652832e-05,
+      "same_weight_relative_gradient_l2": 0.0005057872040197253
+    },
+    {
+      "step": 21,
+      "hematrain": 0.7964407801628113,
+      "trl": 0.7964056730270386,
+      "trl_at_hematrain_weights": 0.7964743375778198,
+      "same_weight_abs_loss_difference": 3.355741500854492e-05,
+      "same_weight_relative_gradient_l2": 0.0003626082616392523
+    },
+    {
+      "step": 22,
+      "hematrain": 0.701217770576477,
+      "trl": 0.7012245655059814,
+      "trl_at_hematrain_weights": 0.701248288154602,
+      "same_weight_abs_loss_difference": 3.0517578125e-05,
+      "same_weight_relative_gradient_l2": 0.0006232265732251108
+    },
+    {
+      "step": 23,
+      "hematrain": 0.6988372206687927,
+      "trl": 0.6988093256950378,
+      "trl_at_hematrain_weights": 0.6988652944564819,
+      "same_weight_abs_loss_difference": 2.8073787689208984e-05,
+      "same_weight_relative_gradient_l2": 0.0003208321868441999
+    },
+    {
+      "step": 24,
+      "hematrain": 0.7356799840927124,
+      "trl": 0.7357070446014404,
+      "trl_at_hematrain_weights": 0.7357065677642822,
+      "same_weight_abs_loss_difference": 2.658367156982422e-05,
+      "same_weight_relative_gradient_l2": 0.0004387518565636128
+    },
+    {
+      "step": 25,
+      "hematrain": 0.8964014053344727,
+      "trl": 0.8964520692825317,
+      "trl_at_hematrain_weights": 0.8964228630065918,
+      "same_weight_abs_loss_difference": 2.1457672119140625e-05,
+      "same_weight_relative_gradient_l2": 0.00019791157683357596
+    },
+    {
+      "step": 26,
+      "hematrain": 0.555322527885437,
+      "trl": 0.5553697943687439,
+      "trl_at_hematrain_weights": 0.5553449392318726,
+      "same_weight_abs_loss_difference": 2.2411346435546875e-05,
+      "same_weight_relative_gradient_l2": 0.00027032021898776293
+    },
+    {
+      "step": 27,
+      "hematrain": 0.9562637805938721,
+      "trl": 0.9562475085258484,
+      "trl_at_hematrain_weights": 0.9562816023826599,
+      "same_weight_abs_loss_difference": 1.7821788787841797e-05,
+      "same_weight_relative_gradient_l2": 9.611708810552955e-05
+    },
+    {
+      "step": 28,
+      "hematrain": 0.7373319864273071,
+      "trl": 0.7373300790786743,
+      "trl_at_hematrain_weights": 0.7373517751693726,
+      "same_weight_abs_loss_difference": 1.9788742065429688e-05,
+      "same_weight_relative_gradient_l2": 0.00020813224546145648
+    },
+    {
+      "step": 29,
+      "hematrain": 0.9165289998054504,
+      "trl": 0.9164120554924011,
+      "trl_at_hematrain_weights": 0.9165475368499756,
+      "same_weight_abs_loss_difference": 1.8537044525146484e-05,
+      "same_weight_relative_gradient_l2": 0.0001111510064220056
+    },
+    {
+      "step": 30,
+      "hematrain": 0.8183900117874146,
+      "trl": 0.8184371590614319,
+      "trl_at_hematrain_weights": 0.8184090852737427,
+      "same_weight_abs_loss_difference": 1.9073486328125e-05,
+      "same_weight_relative_gradient_l2": 0.00014839328650850803
+    },
+    {
+      "step": 31,
+      "hematrain": 0.818527340888977,
+      "trl": 0.8184744119644165,
+      "trl_at_hematrain_weights": 0.818548321723938,
+      "same_weight_abs_loss_difference": 2.09808349609375e-05,
+      "same_weight_relative_gradient_l2": 0.0001729083596728742
+    },
+    {
+      "step": 32,
+      "hematrain": 0.8530882596969604,
+      "trl": 0.8532193899154663,
+      "trl_at_hematrain_weights": 0.8531090617179871,
+      "same_weight_abs_loss_difference": 2.0802021026611328e-05,
+      "same_weight_relative_gradient_l2": 0.00018095043196808547
+    },
+    {
+      "step": 33,
+      "hematrain": 0.742327868938446,
+      "trl": 0.7422764301300049,
+      "trl_at_hematrain_weights": 0.7423479557037354,
+      "same_weight_abs_loss_difference": 2.008676528930664e-05,
+      "same_weight_relative_gradient_l2": 0.00024866475723683834
+    },
+    {
+      "step": 34,
+      "hematrain": 0.6894814372062683,
+      "trl": 0.6894967555999756,
+      "trl_at_hematrain_weights": 0.6895060539245605,
+      "same_weight_abs_loss_difference": 2.4616718292236328e-05,
+      "same_weight_relative_gradient_l2": 0.0005375278997235
+    },
+    {
+      "step": 35,
+      "hematrain": 0.7071568965911865,
+      "trl": 0.7072442173957825,
+      "trl_at_hematrain_weights": 0.7071807384490967,
+      "same_weight_abs_loss_difference": 2.384185791015625e-05,
+      "same_weight_relative_gradient_l2": 0.00016389513621106744
+    },
+    {
+      "step": 36,
+      "hematrain": 0.7398967742919922,
+      "trl": 0.7398926019668579,
+      "trl_at_hematrain_weights": 0.7399224042892456,
+      "same_weight_abs_loss_difference": 2.562999725341797e-05,
+      "same_weight_relative_gradient_l2": 0.0004507777339313179
+    },
+    {
+      "step": 37,
+      "hematrain": 0.6354803442955017,
+      "trl": 0.6354347467422485,
+      "trl_at_hematrain_weights": 0.6355055570602417,
+      "same_weight_abs_loss_difference": 2.5212764739990234e-05,
+      "same_weight_relative_gradient_l2": 0.00046631766599603
+    },
+    {
+      "step": 38,
+      "hematrain": 0.7258524894714355,
+      "trl": 0.7258938550949097,
+      "trl_at_hematrain_weights": 0.7258776426315308,
+      "same_weight_abs_loss_difference": 2.5153160095214844e-05,
+      "same_weight_relative_gradient_l2": 0.00043537752935662866
+    },
+    {
+      "step": 39,
+      "hematrain": 0.6296905279159546,
+      "trl": 0.6296367049217224,
+      "trl_at_hematrain_weights": 0.6297197341918945,
+      "same_weight_abs_loss_difference": 2.9206275939941406e-05,
+      "same_weight_relative_gradient_l2": 0.0006902835448272526
+    },
+    {
+      "step": 40,
+      "hematrain": 0.7885018587112427,
+      "trl": 0.7884437441825867,
+      "trl_at_hematrain_weights": 0.7885306477546692,
+      "same_weight_abs_loss_difference": 2.8789043426513672e-05,
+      "same_weight_relative_gradient_l2": 0.000313726719468832
+    },
+    {
+      "step": 41,
+      "hematrain": 0.7011312246322632,
+      "trl": 0.7011632919311523,
+      "trl_at_hematrain_weights": 0.7011611461639404,
+      "same_weight_abs_loss_difference": 2.9921531677246094e-05,
+      "same_weight_relative_gradient_l2": 0.0008400452206842601
+    },
+    {
+      "step": 42,
+      "hematrain": 0.7698513269424438,
+      "trl": 0.7697887420654297,
+      "trl_at_hematrain_weights": 0.7698813676834106,
+      "same_weight_abs_loss_difference": 3.0040740966796875e-05,
+      "same_weight_relative_gradient_l2": 0.00035783156636171043
+    },
+    {
+      "step": 43,
+      "hematrain": 0.5670763254165649,
+      "trl": 0.5670393705368042,
+      "trl_at_hematrain_weights": 0.5671060085296631,
+      "same_weight_abs_loss_difference": 2.968311309814453e-05,
+      "same_weight_relative_gradient_l2": 0.0005457972874864936
+    },
+    {
+      "step": 44,
+      "hematrain": 0.724254310131073,
+      "trl": 0.7241764068603516,
+      "trl_at_hematrain_weights": 0.7242839336395264,
+      "same_weight_abs_loss_difference": 2.962350845336914e-05,
+      "same_weight_relative_gradient_l2": 0.0007022775826044381
+    },
+    {
+      "step": 45,
+      "hematrain": 0.717476487159729,
+      "trl": 0.717521071434021,
+      "trl_at_hematrain_weights": 0.7175087928771973,
+      "same_weight_abs_loss_difference": 3.230571746826172e-05,
+      "same_weight_relative_gradient_l2": 0.0003946197684854269
+    },
+    {
+      "step": 46,
+      "hematrain": 0.8425068855285645,
+      "trl": 0.8424761295318604,
+      "trl_at_hematrain_weights": 0.842538595199585,
+      "same_weight_abs_loss_difference": 3.170967102050781e-05,
+      "same_weight_relative_gradient_l2": 0.0005663835909217596
+    },
+    {
+      "step": 47,
+      "hematrain": 0.8206273317337036,
+      "trl": 0.8207306861877441,
+      "trl_at_hematrain_weights": 0.820662260055542,
+      "same_weight_abs_loss_difference": 3.4928321838378906e-05,
+      "same_weight_relative_gradient_l2": 0.00045272978604771197
+    },
+    {
+      "step": 48,
+      "hematrain": 0.6289953589439392,
+      "trl": 0.6287885904312134,
+      "trl_at_hematrain_weights": 0.6290255784988403,
+      "same_weight_abs_loss_difference": 3.0219554901123047e-05,
+      "same_weight_relative_gradient_l2": 0.0006589419208467007
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "cluster": {
+    "nodes": [
+      {
+        "host": "local",
+        "address": "127.0.0.1"
+      }
+    ],
+    "workers": 2,
+    "target_nodes": 1,
+    "min_nodes": 1,
+    "global_batch": 4,
+    "micro_batch": 1,
+    "retries": 2,
+    "port": 29724,
+    "replica_workers": 1
+  },
+  "train": {
+    "steps": 12,
+    "data": "examples/grpo",
+    "output": "runs/policy-diloco",
+    "checkpoint_every": 6,
+    "lr": 0.001,
+    "mode": "grpo",
+    "generations": 8,
+    "max_new_tokens": 1,
+    "policy_updates": 2,
+    "beta": 0.01,
+    "targets": [
+      "q_proj",
+      "v_proj",
+      "lm_head"
+    ],
+    "adapter": "runs/copy/adapter-000000000024",
+    "strategy": "diloco",
+    "local_steps": 2,
+    "outer_lr": 0.7,
+    "outer_momentum": 0.9
+  }
+}
