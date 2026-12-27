@@ -316,6 +316,7 @@ def native_window(events, *, job, warmup, steps, previous=False):
             ready[0].get(k, False) != cfg.get(k, False)
             for k in ("prefix_sharing", "retain_rollout_weights")
         )
+        or ready[0].get("rollout_weight_budget_mib", 0) != cfg.get("rollout_weight_budget_mib", 0)
         or events[-1]["event"] != "done"
         or events[-1]["step"] != expected_length
         or events[-1]["resumed_from"] != 0

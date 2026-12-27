@@ -1,30 +1,74 @@
-"""Keep FSDP2 weights gathered during a no-grad rollout only."""
+"""Keep selected FSDP2 units gathered during a no-grad rollout only."""
 
 from contextlib import contextmanager
+from dataclasses import dataclass
 
 import torch
 from torch.distributed.fsdp import FSDPModule
 
 
-@contextmanager
-def retain_for_decode(model):
-    """Retain gathered weights until the rollout ends, then restore sharding.
+@dataclass(frozen=True)
+class RetentionPlan:
+    """Global logical parameter sizes in bytes, indexed in model traversal order."""
 
-    ``model`` is the root returned by ``distributed.wrap``, whose FSDP units
-    all use ``reshard_after_forward=True``. Non-FSDP models need no changes.
-    The context is for inference before any adapter swap or backward. A failed
-    forward requires an FSDP iteration reset, which discards pending gradients.
-    Retaining the entire model requires enough device memory for its gathered
-    parameters in addition to the rollout cache.
+    units: tuple[FSDPModule, ...]
+    sizes: tuple[int, ...]
+    selected: tuple[int, ...]
+
+    @property
+    def retained_bytes(self):
+        return sum(self.sizes[i] for i in self.selected)
+
+
+def plan_retention(model, budget_bytes=0):
+    """Choose whole units once, before any gathering. Zero permits the full model.
+
+    The root accounts for embeddings and the vocabulary head. Nested blocks
+    own their own parameters. DTensor.numel() is global. Count tied weights
+    only once and charge their storage dtype even if forward uses fewer bytes.
+    Temporary gathers, local shards and the KV cache are outside this budget.
+    """
+    units = tuple(m for m in model.modules() if isinstance(m, FSDPModule))
+    if not units or units[0] is not model:
+        raise ValueError("rollout weight retention needs an FSDP root")
+    seen = set()
+    sizes = [0] * len(units)
+    for i in reversed(range(len(units))):
+        for p in units[i].parameters():
+            if id(p) not in seen:
+                sizes[i] += p.numel() * p.element_size()
+                seen.add(id(p))
+    remaining = budget_bytes or sum(sizes)
+    selected = []
+    # Largest fitting units first, with stable module order breaking ties.
+    for i in sorted(range(len(units)), key=sizes.__getitem__, reverse=True):
+        if 0 < sizes[i] <= remaining:
+            selected.append(i)
+            remaining -= sizes[i]
+    if not selected:
+        raise ValueError("rollout_weight_budget_mib cannot fit one FSDP unit")
+    return RetentionPlan(units, tuple(sizes), tuple(selected))
+
+
+@contextmanager
+def retain_for_decode(model, plan=None):
+    """Reshard before the next adapter swap or backward, also after a failure.
+
+    distributed.wrap sets reshard_after_forward=True on every FSDP unit.
+    A failed forward needs a reset, which discards pending gradients. Use
+    only for rollouts before any backward pass.
     """
     if not isinstance(model, FSDPModule):
         yield
         return
 
-    # reshard() is non-recursive, unlike set_reshard_after_forward().
-    units = [module for module in model.modules() if isinstance(module, FSDPModule)]
+    if plan is None:
+        plan = plan_retention(model)
+    if plan.units[0] is not model:
+        raise ValueError("rollout plan belongs to another model")
     try:
-        model.set_reshard_after_forward(False)
+        for i in plan.selected:
+            plan.units[i].set_reshard_after_forward(False, recurse=False)
         with torch.no_grad():
             yield
     except BaseException:
@@ -34,5 +78,5 @@ def retain_for_decode(model):
         raise
     finally:
         model.set_reshard_after_forward(True)
-        for unit in units:
+        for unit in plan.units:
             unit.reshard()

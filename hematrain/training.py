@@ -52,7 +52,7 @@ from .model import (
 )
 from .prefix import pack, pack_rollout
 from .progress import progressed, pulse
-from .rollout_weights import retain_for_decode
+from .rollout_weights import plan_retention, retain_for_decode
 
 
 @contextmanager
@@ -245,9 +245,23 @@ def reference_policy(base):
             yield
 
 
-def rl_step(model, base, tokenizer, batches, optimizer, cfg, device, *, group=None, measurement=None):
+def rl_step(
+    model,
+    base,
+    tokenizer,
+    batches,
+    optimizer,
+    cfg,
+    device,
+    *,
+    group=None,
+    measurement=None,
+    retention=None,
+):
     replicated = cfg.strategy in ("ddp", "diloco")
     branched = cfg.prefix_sharing and replicated
+    if cfg.retain_rollout_weights and retention is None:
+        retention = plan_retention(model, cfg.rollout_weight_budget_mib << 20)
 
     def forward(ids, mask):
         return _policy(model, ids, mask, keep=cfg.max_new_tokens + 1)
@@ -271,7 +285,7 @@ def rl_step(model, base, tokenizer, batches, optimizer, cfg, device, *, group=No
     start = time.perf_counter()
     rollouts = []
     for b in batches:
-        with retain_for_decode(model) if cfg.retain_rollout_weights else nullcontext():
+        with retain_for_decode(model, retention) if cfg.retain_rollout_weights else nullcontext():
             rollout = make_rollout(
                 forward,
                 b["input_ids"].to(device),
@@ -437,6 +451,14 @@ def train(cfg: Train, plan: dict, device: torch.device, *, qualify=False):
         local = groups.local if groups else None
         model = wrap(base, cfg, device, plan, group=local)
         model.train(cfg.mode == "sft")
+        retention = None
+        if cfg.retain_rollout_weights:
+            retention = plan_retention(model, cfg.rollout_weight_budget_mib << 20)
+            agreement(
+                fingerprint_run({"sizes": list(retention.sizes), "selected": list(retention.selected)}),
+                device,
+                "rollout weight plan",
+            )
         params = [p for p in model.parameters() if p.requires_grad]
         optimizer = torch.optim.AdamW(params, lr=cfg.lr, weight_decay=0.0)
         if saved is not None:
@@ -467,9 +489,16 @@ def train(cfg: Train, plan: dict, device: torch.device, *, qualify=False):
             matched = {
                 k: v
                 for k, v in run_inputs["config"].items()
-                if k not in {"prefix_sharing", "retain_rollout_weights"}
+                if k not in {"prefix_sharing", "retain_rollout_weights", "rollout_weight_budget_mib"}
             }
             payload = {}
+            if retention is not None:
+                payload.update(
+                    rollout_weight_budget_mib=cfg.rollout_weight_budget_mib,
+                    retained_weight_bytes=retention.retained_bytes,
+                    retained_units=len(retention.selected),
+                    sharded_units=len(retention.units),
+                )
             if cfg.gradient_compression in ("int8", "int12") and world == 2:
                 from .quantized import logical_bytes
 
@@ -541,6 +570,7 @@ def train(cfg: Train, plan: dict, device: torch.device, *, qualify=False):
                                 device,
                                 group=local,
                                 measurement=measurement,
+                                retention=retention,
                             )
                         )
                 metrics = outer.synchronize(updates) if outer else updates[0]

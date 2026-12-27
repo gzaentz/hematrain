@@ -79,6 +79,7 @@ class Train:
     gradient_compression: str = "none"
     prefix_sharing: bool = False
     retain_rollout_weights: bool = False
+    rollout_weight_budget_mib: int = 0
     benchmark_warmup: int = 0
 
     @classmethod
@@ -127,6 +128,7 @@ class Train:
             ("policy_updates", 1, 64),
             ("local_steps", 1, 65536),
             ("benchmark_warmup", 0, 2**31 - 1),
+            ("rollout_weight_budget_mib", 0, 2**31 - 1),
         ):
             integer(getattr(cfg, name), name, minimum, maximum)
         for key in ("lr", "clip", "temperature", "clip_epsilon", "beta", "outer_lr", "outer_momentum"):
@@ -171,6 +173,8 @@ class Train:
             cfg.retain_rollout_weights and (cfg.mode != "grpo" or cfg.strategy not in {"fsdp", "hsdp"})
         ):
             raise ValueError("retain_rollout_weights is a boolean for sharded GRPO only")
+        if cfg.rollout_weight_budget_mib and not cfg.retain_rollout_weights:
+            raise ValueError("rollout_weight_budget_mib requires retain_rollout_weights")
         if type(cfg.activation_checkpointing) is not bool:
             raise ValueError("activation_checkpointing must be a boolean")
         if cfg.mode == "grpo" and cfg.activation_checkpointing:
@@ -188,7 +192,16 @@ class Train:
             if (self.strategy == "diloco" or k not in {"local_steps", "outer_lr", "outer_momentum"})
             # Keep the identity of existing uncompressed checkpoints.
             and not (k == "gradient_compression" and v == "none")
-            and not (k in {"prefix_sharing", "retain_rollout_weights", "benchmark_warmup"} and not v)
+            and not (
+                k
+                in {
+                    "prefix_sharing",
+                    "retain_rollout_weights",
+                    "rollout_weight_budget_mib",
+                    "benchmark_warmup",
+                }
+                and not v
+            )
             and k
             not in {
                 "data",

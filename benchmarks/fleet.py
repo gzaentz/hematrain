@@ -51,6 +51,8 @@ def variant(source, switch, enabled, steps, suffix):
         cluster["target_nodes"] = large if enabled else small
     else:
         job["train"][switch] = enabled
+        if switch == "retain_rollout_weights" and not enabled:
+            job["train"].pop("rollout_weight_budget_mib", None)
     job["train"].update(
         {
             "steps": steps,
@@ -67,6 +69,21 @@ def measured(events, job, warmup, steps):
     ready = next(e for e in events if e["event"] == "ready")
     for key in ("prefix_sharing", "retain_rollout_weights"):
         record[key] = ready[key]
+    if ready["retain_rollout_weights"]:
+        for key in (
+            "rollout_weight_budget_mib",
+            "retained_weight_bytes",
+            "retained_units",
+            "sharded_units",
+        ):
+            record[key] = ready[key]
+        budget = record["rollout_weight_budget_mib"] << 20
+        if (
+            not 0 < record["retained_units"] <= record["sharded_units"]
+            or record["retained_weight_bytes"] <= 0
+            or (budget and record["retained_weight_bytes"] > budget)
+        ):
+            raise RuntimeError("invalid rollout weight plan")
     return record, record.pop("worker")
 
 

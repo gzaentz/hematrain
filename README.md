@@ -31,7 +31,7 @@ These are warmed training windows on **one Apple M4**, SmolLM2-135M and four BAN
 
 ## Share repeated prompts
 
-When many examples begin with the same system instruction, set `"prefix_sharing": true` in `train`. The learner shares causal histories within a model pass. A reused position can still receive separate gradients for different actions. Replicated GRPO also supports long prompts with a differentiable cache. For sharded GRPO, `"retain_rollout_weights": true` trades additional device memory for fewer parameter gathers during decoding. In the FSDP trial above, both arms used shared histories. Retaining weights raised median peak RSS per worker from 1.17 to 1.43 GB.
+When many examples begin with the same system instruction, set `"prefix_sharing": true` in `train`. The learner shares causal histories within a model pass. A reused position can still receive separate gradients for different actions. Replicated GRPO also supports long prompts with a differentiable cache. For sharded GRPO, `"retain_rollout_weights": true` trades additional device memory for fewer parameter gathers during decoding. In the FSDP trial above, both arms used shared histories. Retaining all weights raised median peak RSS per worker from 1.17 to 1.43 GB. Set `rollout_weight_budget_mib` to limit retention to whole blocks that fit. Allow extra space for other gathers, shards and the KV cache.
 
 Both settings are opt-in. Check [supported architectures and memory limits](docs/optimization.md). [RC2 measurements](benchmarks/rc2.md) cover supervised training, GRPO, reference trainers, traffic and held-out accuracy. **Upgrading from RC1** requires a fresh output directory and a verified adapter export. Keep the RC1 worker for any [in-place recovery](docs/checkpoints.md).
 

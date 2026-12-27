@@ -11,8 +11,9 @@ from torch.distributed.device_mesh import init_device_mesh
 from torch.distributed.fsdp import fully_shard
 from torch.distributed.tensor import DTensor
 
+from hematrain.config import Train
 from hematrain.grpo import make_rollout
-from hematrain.rollout_weights import retain_for_decode
+from hematrain.rollout_weights import plan_retention, retain_for_decode
 
 
 class Block(nn.Module):
@@ -81,7 +82,8 @@ def _worker(rank, rendezvous):
         counts = []
 
         def counted(*args, **kwargs):
-            counts.append(1)
+            source = args[1] if len(args) > 1 else kwargs["input_tensor"]
+            counts.append(source.numel() * source.element_size())
             return gather(*args, **kwargs)
 
         with patch.object(dist, "all_gather_single", counted):
@@ -92,28 +94,52 @@ def _worker(rank, rendezvous):
         baseline_grads = [p.grad.to_local().clone() for p in model.parameters()]
         model.zero_grad(set_to_none=True)
 
-        counts.clear()
-        with patch.object(dist, "all_gather_single", counted):
-            with retain_for_decode(model):
+        baseline_bytes = sum(counts)
+        assert baseline_count == 12 and baseline_bytes == 3328
+        with pytest.raises(ValueError, match="cannot fit"):
+            plan_retention(model, 287)
+
+        for budget, kept in (
+            (288, (1,)),  # exactly one block
+            (576, (1, 2)),
+            (1088, (0,)),  # only the root
+            (1376, (0, 1)),
+            (0, (0, 1, 2)),  # unbounded
+        ):
+            plan = plan_retention(model, budget)
+            assert plan.sizes == (1088, 288, 288)
+            assert plan.selected == kept
+            counts.clear()
+            with patch.object(dist, "all_gather_single", counted), retain_for_decode(model, plan):
                 retained = rollout()
                 assert not torch.is_grad_enabled()
-        assert len(counts) == 3  # root plus two blocks, gathered once each
-        assert baseline_count == 4 * len(counts)
-        for name in (
-            "input_ids",
-            "attention_mask",
-            "completion_mask",
-            "old_logps",
-            "advantages",
-            "rewards",
-        ):
-            torch.testing.assert_close(getattr(retained, name), getattr(baseline, name), rtol=0, atol=0)
-        assert retained.texts == baseline.texts
-        assert all(isinstance(p, DTensor) for p in model.parameters())
-        model(ids, mask).sum().backward()
-        for p, expected in zip(model.parameters(), baseline_grads, strict=True):
-            torch.testing.assert_close(p.grad.to_local(), expected, rtol=0, atol=0)
-        model.zero_grad(set_to_none=True)
+                resident = sum(
+                    p.numel() * p.element_size()
+                    for p in model.parameters()
+                    if not isinstance(p, DTensor)
+                )
+                assert resident == plan.retained_bytes
+                assert not budget or resident <= budget
+            # Three decode calls after prefill, one shard per rank.
+            assert len(counts) == baseline_count - 3 * len(kept)
+            assert sum(counts) == baseline_bytes - 3 * resident // 2
+            for name in (
+                "input_ids",
+                "attention_mask",
+                "completion_mask",
+                "old_logps",
+                "advantages",
+                "rewards",
+            ):
+                torch.testing.assert_close(
+                    getattr(retained, name), getattr(baseline, name), rtol=0, atol=0
+                )
+            assert retained.texts == baseline.texts
+            assert all(isinstance(p, DTensor) for p in model.parameters())
+            model(ids, mask).sum().backward()
+            for p, expected in zip(model.parameters(), baseline_grads, strict=True):
+                torch.testing.assert_close(p.grad.to_local(), expected, rtol=0, atol=0)
+            model.zero_grad(set_to_none=True)
 
         # A sharded weight change after exit must be observed on the next
         # rollout, and normal forwards must reshard again after each call.
@@ -128,17 +154,42 @@ def _worker(rank, rendezvous):
 
         # Fail inside an FSDP unit after its pre-forward hook, then verify
         # cleanup and a fresh trainable iteration.
-        model.blocks[1].fail = True
-        with pytest.raises(ValueError, match="injected forward failure"):
-            with retain_for_decode(model):
-                model(ids, mask)
-        model.blocks[1].fail = False
-        assert all(isinstance(p, DTensor) for p in model.parameters())
-        model(ids, mask).sum().backward()
-        assert all(p.grad is not None for p in model.parameters())
+        for budget in (0, 288, 576, 1088):
+            model.blocks[1].fail = True
+            with pytest.raises(ValueError, match="injected forward failure"):
+                with retain_for_decode(model, plan_retention(model, budget)):
+                    model(ids, mask)
+            model.blocks[1].fail = False
+            assert all(isinstance(p, DTensor) for p in model.parameters())
+            model(ids, mask).sum().backward()
+            assert all(p.grad is not None for p in model.parameters())
+            model.zero_grad(set_to_none=True)
+
+        tied = Policy()
+        tied.head.weight = tied.embed.weight
+        fully_shard(tied, mesh=mesh, reshard_after_forward=True)
+        plan = plan_retention(tied, 1152)
+        assert plan.retained_bytes == 1152  # one embedding, two blocks and head bias
+        with pytest.raises(ValueError, match="another model"), retain_for_decode(model, plan):
+            pytest.fail("applied another root's plan")
     finally:
         dist.destroy_process_group()
 
 
 def test_two_rank_decode_retention(tmp_path):
     mp.spawn(_worker, args=(str(tmp_path / "gloo-store"),), nprocs=2, join=True)
+
+
+def test_budget_is_opt_in_and_in_checkpoint_identity():
+    raw = dict(data="data", output="run", steps=1, strategy="hsdp", mode="grpo")
+    with pytest.raises(ValueError, match="requires retain"):
+        Train.parse({**raw, "rollout_weight_budget_mib": 1})
+    raw.update(retain_rollout_weights=True)
+    assert "rollout_weight_budget_mib" not in Train.parse(raw).identity()
+    assert (
+        Train.parse({**raw, "rollout_weight_budget_mib": 16}).identity()["rollout_weight_budget_mib"]
+        == 16
+    )
+    for bad in [-1, False, True, 2.5, "1", 1 << 31]:
+        with pytest.raises(ValueError, match="rollout_weight_budget_mib"):
+            Train.parse({**raw, "rollout_weight_budget_mib": bad})

@@ -19,7 +19,19 @@ The optimization can change floating-point accumulation order. It is most likely
 
 For GRPO with `fsdp` or `hsdp`, `"retain_rollout_weights": true` keeps the gathered weights on each device during one no-gradient generation microbatch. This avoids gathering the same weights for every token. All FSDP units reshard before the reference adapter is selected and before training. The default is false.
 
-**Memory requirement.** Each worker must fit the entire gathered model, local shards, KV cache and transient buffers. A job that needs sharding just to load the model can run out of memory with this option. Qualify the largest supported inputs first. Measure peak allocated memory during the trial and leave headroom for memory outside PyTorch. The [test](../tests/test_rollout_weights.py) counts real CPU collectives, checks the next gradient and injects a failure during forward.
+**Choose a weight budget.** With retention enabled, `"rollout_weight_budget_mib": 0` (default) requires room for the full gathered model. Set a positive integer to limit how much stays gathered between tokens. For example, to try 256 MiB add these fields under `train` in a GRPO job.
+
+```json
+{
+  "strategy": "fsdp",
+  "retain_rollout_weights": true,
+  "rollout_weight_budget_mib": 256
+}
+```
+
+The planner counts global parameter elements times their stored element size once per weight, including tied embeddings. It assigns each transformer block its own cost and groups the remaining parameters at the root. It takes the largest whole units that fit, breaking ties by model order. This greedy selection can leave space unused. If no unit fits, the worker reports an error. All ranks check the same plan before training. The `ready` event reports `retained_units`, `sharded_units` and `retained_weight_bytes`.
+
+**Leave headroom.** Local shards, temporary gathers for other units, optimizer state, allocator overhead and KV cache are additional. This setting cannot bound total device memory. Qualify representative long inputs before launching a full run. The [two-worker test](../tests/test_rollout_weights.py) counts actual gather calls and input bytes, verifies the next gradient and injects failures at different retention levels.
 
 ## Run a paired measurement
 
@@ -30,7 +42,7 @@ python -m benchmarks.fleet path/to/job.json --switch prefix_sharing \
   --warmup 4 --steps 16 --repeats 4 --report runs/paired.json
 ```
 
-For sharded GRPO, replace `prefix_sharing` with `retain_rollout_weights` to measure that option independently. The command first launches a collective probe. It then alternates the enabled and disabled order, with retries disabled. It creates new sibling output paths with a random measurement identifier. The source job and existing training output are untouched. The launcher uses the requested hosts and ports. Avoid running another job on the same ports. Trial files remain available for inspection.
+For sharded GRPO, replace `prefix_sharing` with `retain_rollout_weights` to measure that option independently. If you set a positive weight budget, the candidate uses it. The control reshards every unit after every token. The command first launches a collective probe. It then alternates the enabled and disabled order, with retries disabled. It creates new sibling output paths with a random measurement identifier. The source job and existing training output are untouched. The launcher uses the requested hosts and ports. Avoid running another job on the same ports. Trial files remain available for inspection.
 
 A barrier after warmup starts the timer. Another barrier after the final measured optimizer step and its metrics ends it. The report uses the longest interval across workers. Ordinary runs have neither extra barrier. The measured training rate excludes startup, warmup and an extra final step for saving. The separate `launch_ratio` is the median paired wall-time ratio, reference time divided by candidate time. It includes those costs and worker shutdown. Both timers exclude the initial collective probe. Set `--timeout` for a wall-clock limit per invocation. It defaults to 3,600 seconds. The maximum worker RSS and CUDA allocation include startup and saving. GPU model information describes rank zero. The tool checks the data, model, starting adapter, runtime, optimizer configuration and placement size. It compares every warmup and measured loss, with relative tolerance 0.0001 and absolute tolerance 0.00001. For GRPO, sequence counts, valid token counts, reward means and tied-group fractions must match. Both arms also hash the sampled token IDs, completion masks and rewards, including warmup, on each rank. The combined digest must match. Hashing overhead is inside both timed runs. No raw completions are logged by this check. The older RC1 reference lacks this digest and its own timing event. Cross-release measurements have weaker guarantees. Rejected timings are withheld. Inspect the job logs and evaluate held-out answers before choosing a setting. Mixed precision can miss the tolerance.
 

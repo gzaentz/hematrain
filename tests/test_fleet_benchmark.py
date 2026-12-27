@@ -215,3 +215,30 @@ def test_scaling_rejects_nonmatching_work(section, override):
     source[section].update(override)
     with pytest.raises(ValueError, match="scale_out"):
         variant(source, "scale_out", True, 4, "bad")
+
+
+def test_budget_is_disabled_for_control_and_verified_for_candidate():
+    source = job()
+    source["train"].update(
+        strategy="fsdp", prefix_sharing=True, retain_rollout_weights=True, rollout_weight_budget_mib=256
+    )
+    control = variant(source, "retain_rollout_weights", False, 4, "off")
+    assert "rollout_weight_budget_mib" not in control["train"]
+    candidate = variant(source, "retain_rollout_weights", True, 4, "on")
+    candidate["train"]["benchmark_warmup"] = 1
+    seq = events(candidate)
+    seq[0].update(
+        strategy="fsdp",
+        retain_rollout_weights=True,
+        retained_weight_bytes=192 << 20,
+        retained_units=4,
+        sharded_units=11,
+    )
+    with pytest.raises(RuntimeError, match="native benchmark window"):
+        measured(seq, candidate, 1, 2)
+    seq[0]["rollout_weight_budget_mib"] = 256
+    record, _ = measured(seq, candidate, 1, 2)
+    assert record["retained_units"] == 4 and record["retained_weight_bytes"] == 192 << 20
+    seq[0]["retained_weight_bytes"] = (256 << 20) + 1
+    with pytest.raises(RuntimeError, match="invalid rollout weight plan"):
+        measured(seq, candidate, 1, 2)

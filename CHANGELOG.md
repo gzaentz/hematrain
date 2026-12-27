@@ -5,10 +5,10 @@
 Private performance candidate. The new training options default to off.
 
 - Share repeated histories in supervised training and grouped policy scoring. Preserve every supervised label, action and reward. Replicated learners can branch long prompts with a fresh differentiable cache.
-- Retain gathered FSDP2 and hybrid-sharded parameters during GRPO decoding when the full model fits temporarily. Reshard before changing policy or taking gradients.
+- Retain all or part of the gathered FSDP2 and hybrid-sharded weights during GRPO decoding. An optional byte budget selects whole units. Reshard before changing policy or taking gradients.
 - Overlap SFT reductions with independent computation. Reduce redundant gradient copies and rank-local DDP checkpoint work.
 - Add experimental 8-bit and 12-bit gradient exchange for two target ranks. Quantization blocks respect parameter boundaries across restarts. Evaluate accuracy before adopting either codec.
-- Compare both settings on a provisioned fleet with synchronized timers and GRPO action checks. Measure scaling from minimum to target hosts with fixed global batch and full-launch timers. Include direct PyTorch, DeepSpeed, TRL and prior release comparisons, alternating-step controls and long-prompt gradient checks.
+- Compare sharing or weight retention on a provisioned fleet with synchronized timers and GRPO action checks. Measure scaling from minimum to target hosts with fixed global batch and full-launch timers. Include direct PyTorch, DeepSpeed, TRL and prior release comparisons, alternating-step controls and long-prompt gradient checks.
 - Recheck file identity and content when metadata changes on an open shard. Reject replacements and edits.
 
 The worker fingerprint changed. For an existing run use RC1 to recover and export, then point a new RC2 job at the verified adapter. [Upgrade notes](docs/checkpoints.md) cover the optimizer and cursor reset.
