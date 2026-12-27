@@ -98,6 +98,33 @@ def test_eos_padding_and_fixed_calls():
     assert torch.equal(rollout.advantages, torch.zeros(4))
 
 
+def test_skipping_finished_calls_preserves_every_draw_and_mask():
+    ids, mask = prompts()
+
+    def run(skip):
+        generator = torch.Generator().manual_seed(241)
+        policy = ScriptedPolicy()
+        sample = make_rollout(
+            policy,
+            ids,
+            mask,
+            ["", "3"],
+            Tokenizer(),
+            num_generations=2,
+            max_new_tokens=8,
+            skip_finished=skip,
+            generator=generator,
+        )
+        return sample, policy.calls, generator.get_state()
+
+    original, full_calls, full_state = run(False)
+    short, calls, state = run(True)
+    assert (calls, full_calls) == (2, 8)
+    assert torch.equal(state, full_state)
+    for key in ("input_ids", "completion_mask", "attention_mask", "old_logps", "advantages", "rewards"):
+        assert torch.equal(getattr(original, key), getattr(short, key))
+
+
 def test_temperature_old_logps_grouping_and_dropout():
     ids, mask = prompts()
     policy = Policy()

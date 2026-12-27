@@ -1,6 +1,6 @@
 namespace conductor
 
-const USAGE: str = "HemaTrain 0.1.0-rc.1\nusage: hematrain (plan|drill|probe|qualify|run) JOB.json\n  plan    show placement offline\n  drill   simulate successive node losses offline\n  probe   test real all-reduce and all-gather\n  qualify test one unsaved round on each drill placement\n  run     train and resume from the last committed update\n  index   read JSONL from stdin, emit little-endian u64 boundaries\n"
+const USAGE: str = "HemaTrain 0.1.0-rc.2\nusage: hematrain (plan|drill|probe|qualify|run) JOB.json\n  plan    show placement offline\n  drill   simulate successive node losses offline\n  probe   test real all-reduce and all-gather\n  qualify test one unsaved round on each drill placement\n  run     train and resume from the last committed update\n  index   read JSONL from stdin, emit little-endian u64 boundaries\n"
 
 // The runner returns 0 on success, 20 on a retryable worker failure,
 // 32 + the slot on transport loss, 96 + the slot on a remote rank
@@ -127,7 +127,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Proc
         return 0
     }
     if args.len() == 1 && args[0] == "--version" {
-        std.sys.Stdio.eprintln("hematrain 0.1.0-rc.1")
+        std.sys.Stdio.eprintln("hematrain 0.1.0-rc.2")
         return 0
     }
     if args.len() != 2 || !(args[0] == "plan" || args[0] == "run" || args[0] == "probe" || args[0] == "qualify" || args[0] == "drill") {

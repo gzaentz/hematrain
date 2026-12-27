@@ -160,6 +160,10 @@ def wrap(base, cfg: Train, device, plan, *, group=None):
             # and buffers. Compare materialized state, not only snapshot paths.
             agreement(replica_digest(base), device, "loaded model tensors")
         base.to(device)
+        if cfg.mode == "grpo" and cfg.prefix_sharing:
+            from .prefix import GroupedPolicy
+
+            base = GroupedPolicy(base)
         if dist.get_world_size(group) == 1:
             return base
         ddp = DDP(
@@ -169,6 +173,7 @@ def wrap(base, cfg: Train, device, plan, *, group=None):
             init_sync=False,
             forward_sync_buffers=False,
             gradient_as_bucket_view=True,
+            batched_grad_copy=True,
         )
         if cfg.gradient_compression == "fp16":
             from torch.distributed.algorithms.ddp_comm_hooks.default_hooks import fp16_compress_hook
@@ -176,6 +181,10 @@ def wrap(base, cfg: Train, device, plan, *, group=None):
             # The built-in hook pre-divides by group size and restores the
             # original bucket dtype. No codec state has to be checkpointed.
             ddp.register_comm_hook(ddp.process_group, fp16_compress_hook)
+        elif cfg.gradient_compression in ("int8", "int12"):
+            from .quantized import attach_quantized
+
+            attach_quantized(ddp, cfg.gradient_compression)
         return ddp
 
     from torch.distributed.device_mesh import init_device_mesh

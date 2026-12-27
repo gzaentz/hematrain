@@ -63,6 +63,9 @@ def run(root, job, launcher, inject):
     expected = job["train"].get("gradient_compression", "none")
     if any(e["gradient_compression"] != expected for e in ready):
         raise RuntimeError("unexpected gradient compression")
+    for setting in ("prefix_sharing", "retain_rollout_weights"):
+        if any(e[setting] != job["train"].get(setting, False) for e in ready):
+            raise RuntimeError(f"unexpected {setting} setting")
     if inject and (len(ready) != 2 or recovery is None or ready[1]["step"] != 4):
         raise RuntimeError(f"expected exactly one recovery at step 4, got {ready}")
     return output, ready[-1]["fingerprint"], events, recovery, killed_at
@@ -76,10 +79,14 @@ def main():
     parser.add_argument("--report", type=Path)
     parser.add_argument("--port", type=int, default=29840)
     parser.add_argument("--async-checkpoint", action="store_true")
-    parser.add_argument("--fp16", action="store_true", help="use DDP FP16 gradient compression")
+    codecs = parser.add_mutually_exclusive_group()
+    codecs.add_argument("--fp16", dest="compression", action="store_const", const="fp16")
+    codecs.add_argument("--compression", choices=["fp16", "int8", "int12"])
+    parser.add_argument("--prefix-sharing", action="store_true")
+    parser.add_argument("--retain-rollout-weights", action="store_true")
     args = parser.parse_args()
-    if args.fp16 and args.strategy != "ddp":
-        parser.error("--fp16 requires --strategy ddp")
+    if args.compression and args.strategy != "ddp":
+        parser.error("compression requires --strategy ddp")
     job = json.loads(args.job.read_text())
     job["cluster"].update(
         nodes=[{"host": "local", "address": "127.0.0.1"}],
@@ -100,8 +107,16 @@ def main():
     )
     if args.strategy in ("diloco", "hsdp"):
         job["cluster"]["replica_workers"] = job["cluster"]["workers"] // 2
-    if args.fp16:
-        job["train"].update(gradient_compression="fp16")
+    if args.compression:
+        job["train"].update(gradient_compression=args.compression)
+    if args.prefix_sharing:
+        job["train"]["prefix_sharing"] = True
+        if job["train"].get("mode", "sft") == "sft":
+            job["cluster"]["micro_batch"] = job["cluster"]["global_batch"] // job["cluster"]["workers"]
+    if args.retain_rollout_weights:
+        if args.strategy not in ("fsdp", "hsdp") or job["train"].get("mode") != "grpo":
+            parser.error("weight retention requires sharded GRPO")
+        job["train"].update(retain_rollout_weights=True, max_new_tokens=4)
     if args.strategy == "diloco":
         job["train"].update(local_steps=2, outer_lr=0.7, outer_momentum=0.9)
         if job["train"].get("mode", "sft") == "sft":
@@ -155,6 +170,12 @@ def main():
             "mode": job["train"].get("mode", "sft"),
             "strategy": args.strategy,
             "gradient_compression": job["train"].get("gradient_compression", "none"),
+            "prefix_sharing": job["train"].get("prefix_sharing", False),
+            "retain_rollout_weights": job["train"].get("retain_rollout_weights", False),
+            "max_new_tokens": job["train"].get("max_new_tokens")
+            if job["train"].get("mode") == "grpo"
+            else None,
+            "micro_batch": job["cluster"]["micro_batch"],
             "world": job["cluster"]["workers"],
             "replica_workers": job["cluster"].get("replica_workers", job["cluster"]["workers"]),
             "signal": "SIGKILL",

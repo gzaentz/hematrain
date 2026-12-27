@@ -51,6 +51,7 @@ class _Shard:
     name: str
     offsets: array
     identity: tuple[int, ...]
+    digest: bytes
 
 
 def _object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -111,7 +112,7 @@ class JsonlDataset:
             digest = hashlib.sha256(b"hematrain-jsonl-v1\0")
             total = 0
             for name in names:
-                shard, content_hash = self._index(name)
+                shard = self._index(name)
                 progressed()
                 self._shards.append(shard)
                 total += len(shard.offsets) - 1
@@ -119,7 +120,7 @@ class JsonlDataset:
                 encoded_name = name.encode("utf-8")
                 digest.update(len(encoded_name).to_bytes(8, "big"))
                 digest.update(encoded_name)
-                digest.update(content_hash)
+                digest.update(shard.digest)
             self.fingerprint = digest.hexdigest()
         except OSError as exc:
             self.close()
@@ -148,7 +149,7 @@ class JsonlDataset:
         finally:
             os.close(directory)
 
-    def _index(self, name: str) -> tuple[_Shard, bytes]:
+    def _index(self, name: str) -> _Shard:
         offsets = array("Q", [0])
         digest = hashlib.sha256()
         with os.fdopen(self._open(name), "rb") as file:
@@ -157,7 +158,7 @@ class JsonlDataset:
                 offsets = self._native_offsets(name, file, digest)
                 if _identity(os.fstat(file.fileno())) != before or offsets[-1] != before[2]:
                     raise DataError(f"{name}: inconsistent native index or changed shard")
-                return _Shard(name, offsets, before), digest.digest()
+                return _Shard(name, offsets, before, digest.digest())
             while True:
                 line = file.readline(self.max_line_bytes + 1)
                 if not line:
@@ -173,7 +174,7 @@ class JsonlDataset:
                 offsets.append(offsets[-1] + len(line))
             if _identity(os.fstat(file.fileno())) != before:
                 raise DataError(f"{name}: shard changed while indexing")
-        return _Shard(name, offsets, before), digest.digest()
+        return _Shard(name, offsets, before, digest.digest())
 
     def _native_offsets(self, name, file, digest):
         # The child receives bytes only. Keep the offset spool off the pipe to
@@ -215,6 +216,30 @@ class JsonlDataset:
         start = self._ends[which - 1] if which else 0
         return f"{self._shards[which].name}:{index - start + 1}"
 
+    def _confirm_metadata(self, shard, current, location):
+        # A provenance attribute or permission change can update ctime alone.
+        # A writer could also restore mtime after changing bytes. Re-open the
+        # anchored path and verify every byte before accepting that change.
+        if current[:-1] != shard.identity[:-1]:
+            raise DataError(f"{location}: shard changed since indexing")
+        with self._cache_lock:
+            fd = self._open(shard.name)
+        with os.fdopen(fd, "rb") as file:
+            if _identity(os.fstat(fd)) != current:
+                raise DataError(f"{location}: shard changed since indexing")
+            digest = hashlib.sha256()
+            remaining = current[2]
+            while remaining:
+                chunk = file.read(min(1 << 20, remaining))
+                if not chunk:
+                    raise DataError(f"{location}: shard truncated during verification")
+                digest.update(chunk)
+                remaining -= len(chunk)
+                progressed()
+            if digest.digest() != shard.digest or _identity(os.fstat(fd)) != current:
+                raise DataError(f"{location}: shard changed since indexing")
+        shard.identity = current
+
     def _read(self, shard, offset, length, location):
         # Reuse verified descriptors across random reads. Duplicate before
         # releasing the lock so another reader can evict or close a shard.
@@ -229,12 +254,14 @@ class JsonlDataset:
                 self._handles[shard.name] = self._open(shard.name)
             fd = os.dup(self._handles[shard.name])
         try:
-            if _identity(os.fstat(fd)) != shard.identity:
-                raise DataError(f"{location}: shard changed since indexing")
-            line = os.pread(fd, length, offset)
-            if len(line) != length or _identity(os.fstat(fd)) != shard.identity:
-                raise DataError(f"{location}: shard changed while reading")
-            return line
+            for _ in range(2):
+                before = _identity(os.fstat(fd))
+                if before != shard.identity:
+                    self._confirm_metadata(shard, before, location)
+                line = os.pread(fd, length, offset)
+                if len(line) == length and _identity(os.fstat(fd)) == before:
+                    return line
+            raise DataError(f"{location}: shard changed while reading")
         finally:
             os.close(fd)
 

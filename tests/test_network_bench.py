@@ -126,3 +126,57 @@ def test_rejects_single_peer_and_invalid_repeats():
         compare({}, ["a"], None, None, 1)
     with pytest.raises(ValueError, match="repeats"):
         compare({}, ["a", "b"], None, None, 0)
+
+
+@pytest.mark.parametrize("codec,bytes_per_step", [("int8", 14), ("int12", 19)])
+def test_network_comparison_accounts_for_block_scales(codec, bytes_per_step):
+    from benchmarks.network import _spec, _verify
+
+    spec = _spec({"cluster": {}, "train": {}}, ["a", "b"], codec, "id", pretrained=True)
+    assert spec["train"]["strategy"] == "ddp"
+    assert spec["train"]["gradient_compression"] == codec
+    events = fake_events(spec)
+    for invalid in (None, bytes_per_step - 1):
+        events[0]["packed_gradient_bytes"] = invalid
+        with pytest.raises(RuntimeError, match="payload"):
+            _verify(events, codec)
+    events[0]["packed_gradient_bytes"] = bytes_per_step
+    assert _verify(events, codec)["logical_tensor_bytes_per_participant"] == 48 * bytes_per_step
+
+
+def test_prefix_comparison_isolates_variable_and_public_inputs(monkeypatch):
+    from benchmarks import fleet
+    from benchmarks.network import prefix_study
+
+    runs = []
+    files = {}
+
+    def race(job, switch, warmup, steps, repeats, execute):
+        assert switch == "prefix_sharing" and repeats == 6
+        runs.append((copy.deepcopy(job), warmup, steps))
+        return {"timed": job["train"]["mode"]}
+
+    def launch(command, job):
+        assert command == "run" and job["train"]["steps"] == 144
+        return [
+            dict(
+                event="done", step=144, resumed_from=0, tokens=1152, samples=576, adapter="/shared/fixed"
+            )
+        ]
+
+    monkeypatch.setattr(fleet, "race", race)
+    result = prefix_study(
+        {"cluster": {}, "train": {}},
+        ["a", "b"],
+        launch,
+        6,
+        [[{"row": i} for i in range(n)] for n in (192, 32, 160)],
+        files.__setitem__,
+    )
+    assert [len(text.splitlines()) for text in files.values()] == [192, 32]
+    assert result["grpo"]["timed"] == "grpo"
+    (first, w1, n1), (second, w2, n2) = runs
+    assert (w1, n1, w2, n2) == (8, 40, 2, 6)
+    assert first["cluster"] == second["cluster"]
+    assert second["train"]["adapter"] == "/shared/fixed"
+    assert "adapter" not in first["train"]

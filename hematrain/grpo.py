@@ -153,11 +153,14 @@ def make_rollout(
     reward_fn: Callable[[str, str], float] = score_answer,
     reference_forward: Forward | None = None,
     decode_forward: DecodeForward | None = None,
+    skip_finished: bool = False,
 ) -> Rollout:
     """Sample independent completions for each left-padded prompt.
 
     Every rank must use the same max_new_tokens and reference_forward presence.
-    Exactly max_new_tokens policy calls are made even after all rows finish.
+    By default all ranks make max_new_tokens policy calls. skip_finished is
+    only safe when inference is deterministic and has no collectives. It keeps
+    sampling the inactive rows to preserve the generator for the next batch.
     The optional reference is evaluated once on the complete sequence.
     An optional decode_forward receives full IDs, full mask, and its previous
     cache (initially None), and returns logits and the updated cache. It must
@@ -192,23 +195,25 @@ def make_rollout(
     step_logps, step_masks = [], []
     cache = None
     with _evaluation_mode(forward):
-        for _ in range(max_new_tokens):
-            if decode_forward is None:
-                logits = _logits(forward, ids, mask)[:, -1, :]
-            else:
-                decoded, cache = decode_forward(ids, mask, cache)
-                if (
-                    not isinstance(decoded, Tensor)
-                    or decoded.ndim != 3
-                    or decoded.shape[0] != rows
-                    or decoded.shape[1] < 1
-                ):
-                    raise ValueError("decode_forward must return [batch, time, vocabulary] logits")
-                if cache is None:
-                    raise ValueError("decode_forward must return a non-None cache")
-                logits = decoded[:, -1, :]
-            logps = torch.log_softmax(logits.float() / temperature, dim=-1)
-            sampled = torch.multinomial(logps.exp(), 1, generator=generator).squeeze(-1)
+        for step in range(max_new_tokens):
+            if not skip_finished or step == 0 or active.any():
+                if decode_forward is None:
+                    logits = _logits(forward, ids, mask)[:, -1, :]
+                else:
+                    decoded, cache = decode_forward(ids, mask, cache)
+                    if (
+                        not isinstance(decoded, Tensor)
+                        or decoded.ndim != 3
+                        or decoded.shape[0] != rows
+                        or decoded.shape[1] < 1
+                    ):
+                        raise ValueError("decode_forward must return [batch, time, vocabulary] logits")
+                    if cache is None:
+                        raise ValueError("decode_forward must return a non-None cache")
+                    logits = decoded[:, -1, :]
+                logps = torch.log_softmax(logits.float() / temperature, dim=-1)
+                probabilities = logps.exp()
+            sampled = torch.multinomial(probabilities, 1, generator=generator).squeeze(-1)
             sampled = torch.where(active, sampled, torch.full_like(sampled, pad_id))
             chosen = logps.gather(-1, sampled.unsqueeze(-1)).squeeze(-1)
             step_logps.append(chosen.masked_fill(~active, 0))
@@ -268,12 +273,6 @@ def grpo_loss(
     Reuse a rollout for multiple optimizer steps. beta > 0 requires reference
     log probabilities collected by make_rollout.
     """
-    if not math.isfinite(clip_epsilon) or not 0 < clip_epsilon < 1:
-        raise ValueError("clip_epsilon must be finite and between 0 and 1")
-    if not math.isfinite(beta) or beta < 0:
-        raise ValueError("beta must be finite and nonnegative")
-    if beta and rollout.ref_logps is None:
-        raise ValueError("beta > 0 requires reference_forward during rollout")
     with _evaluation_mode(forward):
         new_logps = _completion_logps(
             forward,
@@ -282,7 +281,26 @@ def grpo_loss(
             rollout.prompt_length,
             rollout.temperature,
         )
+    return grpo_objective(new_logps, rollout, clip_epsilon=clip_epsilon, beta=beta)
+
+
+def grpo_objective(
+    new_logps: Tensor,
+    rollout: Rollout,
+    *,
+    clip_epsilon: float = 0.2,
+    beta: float = 0.0,
+) -> tuple[Tensor, dict[str, Tensor]]:
+    """Apply the same objective to ordinary or shared-prefix token scores."""
+    if not math.isfinite(clip_epsilon) or not 0 < clip_epsilon < 1:
+        raise ValueError("clip_epsilon must be finite and between 0 and 1")
+    if not math.isfinite(beta) or beta < 0:
+        raise ValueError("beta must be finite and nonnegative")
+    if beta and rollout.ref_logps is None:
+        raise ValueError("beta > 0 requires reference_forward during rollout")
     mask = rollout.completion_mask
+    if new_logps.shape != mask.shape:
+        raise ValueError("one log probability per rollout token is required")
     # Ignore padding before exponentiation so masked positions cannot overflow.
     log_ratio = (new_logps - rollout.old_logps).masked_fill(~mask, 0)
     ratio = log_ratio.clamp(max=80).exp()

@@ -1,4 +1,14 @@
-# Measurements for HemaTrain 0.1.0-rc.1
+# HemaTrain measurements
+
+**RC2** · [Performance and accuracy](rc2.md) · [Raw evidence](results/rc2/) · [Qualification on a provisioned fleet](../docs/optimization.md)
+
+## Reproduce RC2
+
+The [RC2 instructions](rc2.md#reproduce-rc2) cover paired timing, teacher-forced gradients, accuracy and network experiments. Download and verify the pinned files using the [original staging commands](#reproduction).
+
+## RC1 archive
+
+The numbered sections below describe the original release candidate. Use the RC1 source at commit `cf627ed3042e6bbb0ff5f57825c5577907aa8b99` to reproduce those specific results.
 
 Open the [interactive report](../docs/evidence.html) locally to change the link, model, trial, training horizon and seed. It uses no network services. Each section links to its measurements. All experiments ran on **one Apple M4 computer** with a non-dedicated CPU. Network timings use Linux ARM64 containers. No physical multi-host, GPU or RDMA timing is implied.
 

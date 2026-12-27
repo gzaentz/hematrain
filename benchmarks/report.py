@@ -10,7 +10,7 @@ from pathlib import Path
 from statistics import median
 
 from . import banking
-from .compare import ATOL, RTOL, validate_pair
+from .compare import ATOL, RTOL, paired_rates, validate_pair
 from .pretrained import MODEL, REVISION
 from .rollout import GENERATIONS, LENGTH, MAX_LOG_GAP, MAX_TV, MODES
 
@@ -18,6 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "benchmarks/results"
 REPORT = ROOT / "docs/evidence.html"
 BANK_TRAIN_HASH = "047af85cb2614eccf4f938156e06d4928b916de2c69ace4c54ee8e0fcc167234"
+BANK_RL_HASH = "4bffd5adf45d94e7748bb54ea2e42ec5ced9677ce9d35a6858e8d32b7138740c"
+BANK_TRAIN = dict(name="PolyAI/BANKING77", revision=banking.REVISION, rows=192, sha256=BANK_TRAIN_HASH)
+BANK_RL = dict(BANK_TRAIN, rows=32, sha256=BANK_RL_HASH)
 
 
 def require(valid, receipt):
@@ -34,7 +37,7 @@ def check_medians(rows, metrics, name):
         require(value == median(r[field] for r in rows), f"{name}/{field}")
 
 
-def throughput(name, workers, count, *, baseline="trl", public=False):
+def throughput(name, workers, count, *, baseline="trl", public=False, batch=4, policy=False):
     data = read(name)
     env = data["environment"]
     require(env["device"] == "cpu" and env["workers"] == workers and env["threads"] == 1, name)
@@ -58,62 +61,150 @@ def throughput(name, workers, count, *, baseline="trl", public=False):
             require(env["versions"]["trl"] == "1.20.0", name)
             require(b["loss_implementation"] == "hematrain" and b["updates"] == 48, name)
     result = {"max_gap": max(differences), "count": count}
+    warmup = 8 if workers == 2 else 12
     steps = 40 if baseline != "trl" or public else 8 if workers == 2 else 100
+    if public:
+        warmup, steps = (2, 6) if policy else (32 // batch, 160 // batch)
     for kind in ("hematrain", baseline):
         rows = runs[kind]
         require(len(rows) == count, name)
         check_medians(rows, data["median"][kind], name)
         for row in rows:
-            require(row["steps"] == steps and row["warmup"] == (8 if workers == 2 else 12), name)
-            require(row["tokens"] == (steps * 8 if workers == 2 else 26400), name)
+            require(row["steps"] == steps and row["warmup"] == warmup, name)
+            if public:
+                require(row["global_batch"] == batch and row["samples"] == batch * steps, name)
+                require(row["samples_per_second"] == row["samples"] / row["seconds"], name)
+                require(len(row["warmup_losses"]) == warmup and row["peak_cuda_bytes"] == 0, name)
+            if policy:
+                trace = row["rollout_trace"]
+                require(row["policy_updates"] == 2 and row["completions"] == 96, name)
+                require(len(trace) == 8 and sum(t[0] for t in trace[2:]) == row["tokens"], name)
+                for tokens, reward, ties in trace:
+                    require(16 <= tokens <= 64 and 0 <= reward <= 1 and 0 <= ties <= 1, name)
+            else:
+                require(row["tokens"] == (steps * batch * 2 if workers == 2 else 26400), name)
+            require(math.isfinite(row["seconds"]) and row["seconds"] > 0, name)
             require(row["tokens_per_second"] == row["tokens"] / row["seconds"], name)
             require(row["losses"][-1] == row["final_loss"], name)
         result[kind] = {"trials": [x["tokens_per_second"] for x in rows], **data["median"][kind]}
     return result
 
 
-def public_throughput():
-    dataset = dict(name="PolyAI/BANKING77", revision=banking.REVISION, rows=192, sha256=BANK_TRAIN_HASH)
+def rejected_pair(entry, baseline, name):
+    require(entry["accepted"] is False and entry["dataset"] == BANK_TRAIN, name)
+    require(
+        entry["work"] == dict(warmup=8, steps=40, global_batch=4, samples=160, tokens=320),
+        name,
+    )
+    require((entry["rtol"], entry["atol"]) == (RTOL, ATOL), name)
+    require(not any("second" in k for k in entry), name)
+    a, b = (entry[k + "_warmup"] + entry[k] for k in ("hematrain", baseline))
+    require(len(a) == len(b) == 48, name)
+    pairs = list(zip(a, b, strict=True))
+    bad = [i for i, (x, y) in enumerate(pairs, 1) if not math.isclose(x, y, rel_tol=RTOL, abs_tol=ATOL)]
+    gap = max(abs(x - y) for x, y in pairs)
+    require(
+        bad and bad == entry["mismatched_steps"] and entry["max_abs_loss_difference"] == gap,
+        name,
+    )
+    return {"file": name, "gap": gap, "rejected": bad}
+
+
+def public_throughput(*, rc2=False):
+    cases = {k: k for k in ("torch", "deepspeed", "trl", "trl-shared")}
+    if rc2:
+        cases = {
+            "sft-pytorch": "torch",
+            "sft-rc1": "previous",
+            "sft-b8-pytorch": "torch",
+            "sft-b8-rc1": "previous",
+            "grpo-rc1": "previous",
+            "sft-zero": "deepspeed",
+            "sft-trl": "trl",
+            "sft-trl-ce": "trl-shared",
+        }
     results = {}
-    for baseline in ("torch", "deepspeed", "trl", "trl-shared"):
-        name = "public-" + baseline
+    for key, baseline in cases.items():
+        name = ("rc2/" if rc2 else "public-") + key
         rejected = name + "-rejected"
         have = [s for s in (name, rejected) if (RESULTS / (s + ".json")).is_file()]
         require(len(have) == 1, name)
         entry = read(have[0])
-        if have[0] == name:
-            require(entry["environment"]["dataset"] == dataset, name)
-            result = throughput(name, 2, 6, baseline=baseline, public=True)
-            pairs = zip(result["hematrain"]["trials"], result[baseline]["trials"], strict=True)
-            results[baseline] = {
-                "file": name,
-                "gap": result["max_gap"],
-                "native": result["hematrain"]["tokens_per_second"],
-                "reference": result[baseline]["tokens_per_second"],
-                "wins": sum(a > b for a, b in pairs),
-            }
-        else:
-            require(entry["accepted"] is False and entry["dataset"] == dataset, rejected)
+        policy, batch = key == "grpo-rc1", 8 if "-b8-" in key else 4
+        if have[0] == rejected:
+            require(not policy and batch == 4 and baseline == "trl", name)
+            results[key] = rejected_pair(entry, baseline, rejected)
+            continue
+        env = entry["environment"]
+        require(env["dataset"] == (BANK_RL if policy else BANK_TRAIN), name)
+        result = throughput(name, 2, 6, baseline=baseline, public=True, batch=batch, policy=policy)
+        pairs = paired_rates(entry["runs"], baseline)
+        results[key] = {
+            "file": name,
+            "gap": result["max_gap"],
+            "native": result["hematrain"]["tokens_per_second"],
+            "reference": result[baseline]["tokens_per_second"],
+            "wins": pairs["wins"],
+        }
+        if rc2:
             require(
-                entry["work"] == dict(warmup=8, steps=40, global_batch=4, samples=160, tokens=320),
-                rejected,
+                env["worker_version"] == "0.1.0rc2"
+                and env["prefix_sharing"] is True
+                and env["micro_batch"] == batch // 2
+                and env["mode"] == ("grpo" if policy else "sft")
+                and env["hardware"] == "Apple M4"
+                and env["revision"] == REVISION
+                and env["versions"]["torch"] == "2.16.0"
+                and env["versions"]["transformers"] == "5.27.1"
+                and env["versions"]["peft"] == "0.22.0",
+                name,
             )
-            require((entry["rtol"], entry["atol"]) == (RTOL, ATOL), rejected)
-            require(not any("second" in k for k in entry), rejected)
-            a, b = (entry[k + "_warmup"] + entry[k] for k in ("hematrain", baseline))
-            require(len(a) == len(b) == 48, rejected)
-            pairs = list(zip(a, b, strict=True))
-            bad = [
-                i
-                for i, (x, y) in enumerate(pairs, 1)
-                if not math.isclose(x, y, rel_tol=RTOL, abs_tol=ATOL)
-            ]
-            gap = max(abs(x - y) for x, y in pairs)
+            workers = entry["runs"]["hematrain"]
+            signature = workers[0]["worker"]
             require(
-                bad and bad == entry["mismatched_steps"] and entry["max_abs_loss_difference"] == gap,
-                rejected,
+                signature["runtime"] == env["worker_version"]
+                and signature["device"] == "cpu"
+                and signature["backend"] == "gloo"
+                and signature["dtype"] == "float32"
+                and signature["world"] == 2
+                and signature["global_batch"] == batch
+                and signature["mode"] == env["mode"]
+                and signature["trainable"] == 460800
+                and signature["strategy"] == "ddp"
+                and signature["gradient_compression"] == "none"
+                and len(signature["workload"]) == 64,
+                name,
             )
-            results[baseline] = {"file": rejected, "gap": gap, "rejected": bad}
+            for row in workers:
+                require(row["worker"] == signature, name)
+                checked_window(row, name, policy=policy, batch=batch)
+            if baseline == "previous":
+                require(env["previous_version"] == "0.1.0rc1", name)
+                require(
+                    all(r["timer"] == "rank_zero_after_reduction" for r in entry["runs"][baseline]), name
+                )
+            if policy:
+                initial = next(r for r in read("rc2/banking") if r["seed"] == 42)
+                require(env["initial_adapter_sha256"] == initial["ddp"]["adapter_sha256"], name)
+                require(
+                    env["generation"]
+                    == dict(
+                        generations=4,
+                        max_new_tokens=4,
+                        temperature=1.25,
+                        policy_updates=2,
+                        beta=0.02,
+                        lr=0.00005,
+                    ),
+                    name,
+                )
+            require(pairs == entry["paired"], name)
+            results[key].update(
+                pairs,
+                batch=batch,
+                rates=[result[k]["trials"] for k in ("hematrain", baseline)],
+                rss=[result[k]["peak_rss_bytes"] for k in ("hematrain", baseline)],
+            )
     return results
 
 
@@ -164,7 +255,10 @@ def network(name, *, limited, pretrained, candidate="diloco"):
     if candidate == "diloco":
         require(settings["local_steps"] == 4, name)
     else:
-        require(candidate == "fp16" and settings["gradient_compression"] == "fp16", name)
+        require(
+            candidate in ("fp16", "int8", "int12") and settings["gradient_compression"] == candidate,
+            name,
+        )
     require(
         [r["strategy"] for r in comm["runs"]] == ["ddp", candidate, candidate, "ddp", "ddp", candidate],
         name,
@@ -178,6 +272,10 @@ def network(name, *, limited, pretrained, candidate="diloco"):
             require(r["tokens"] == (384 if pretrained else 576) and r["samples"] == 192, name)
             require(r["synchronizations"] == (12 if kind == "diloco" else 48), name)
             size = r["trainable_parameters"] * (2 if kind == "fp16" else 4)
+            if kind in ("int8", "int12"):
+                # All q/v adapters in this snapshot contain whole blocks.
+                require(pretrained and r["trainable_parameters"] == 460800, name)
+                size = 460800 * int(kind[3:]) // 8 + 4 * 1800
             require(r["logical_tensor_bytes_per_participant"] == size * r["synchronizations"], name)
             require(r["tx_bytes"] == sum(item["tx"] for item in r["peer_interface_bytes"]), name)
             require(0 < r["training_seconds"] < r["elapsed_seconds"], name)
@@ -206,9 +304,13 @@ def check_scores(info, tickets, name):
     return [info["exact_with_eos"], info["target_nll"]]
 
 
-def banking_scores():
-    """Check the six arms against the same data and optimizer budgets."""
-    runs = read("banking")
+def banking_scores(*, rc2=False):
+    """Check all arms against the same data and optimizer budgets."""
+    stages = ("ddp", "fp16", "diloco", "diloco_lower", "grpo", "grpo_diloco")
+    runs = read("rc2/banking" if rc2 else "banking")
+    if rc2:
+        stages = ("ddp", "grpo", "shared", "grpo_shared", "int8", "grpo_int8", "int12", "grpo_int12")
+        original = {r["seed"]: r for r in read("banking")}
     require(sorted(r["seed"] for r in runs) == [42, 43, 44], "BANKING77 seeds")
     points = {}
     for run in runs:
@@ -224,14 +326,14 @@ def banking_scores():
             dataset["sha256"]
             == [
                 BANK_TRAIN_HASH,
-                "4bffd5adf45d94e7748bb54ea2e42ec5ced9677ce9d35a6858e8d32b7138740c",
+                BANK_RL_HASH,
                 "a0bed34f8e98d233e914c8fc00feb1cdf4b21136d5f214df0f37df5d209dda46",
             ],
             "fixed split contents",
         )
         require(run["base"] == runs[0]["base"] and run["base"]["checked_generations"] == 160, "base")
         scores = {"base": check_scores(run["base"], 160, "base scoring")}
-        for name in ("ddp", "fp16", "diloco", "diloco_lower", "grpo", "grpo_diloco"):
+        for name in stages:
             row = run[name]
             config = row["settings"]
             is_policy = name.startswith("grpo")
@@ -256,14 +358,18 @@ def banking_scores():
                     outer_momentum=0.9,
                     outer_lr=0.2 if name == "diloco_lower" else 0.7,
                 )
-            if name == "fp16":
-                fixed.update(gradient_compression="fp16")
+            variant = name.removeprefix("grpo_")
+            if variant in ("fp16", "int8", "int12"):
+                fixed.update(gradient_compression=variant)
+            if variant == "shared":
+                fixed.update(prefix_sharing=True)
             if is_policy:
                 fixed.update(
                     generations=4, temperature=1.25, policy_updates=2, max_new_tokens=4, beta=0.02
                 )
                 require(row["completions"] == 128 and 0 < row["nonconstant_reward_groups"] <= 32, name)
-                require(row["initial_adapter_sha256"] == run["ddp"]["adapter_sha256"], name)
+                parent = variant if rc2 and variant != "grpo" else "ddp"
+                require(row["initial_adapter_sha256"] == run[parent]["adapter_sha256"], name)
             else:
                 require(row["training"]["tokens"] == 1152, name)
             require(config == fixed and (row["global_batch"], row["micro_batch"]) == (4, 2), name)
@@ -272,6 +378,13 @@ def banking_scores():
             require(row["training"]["step"] == steps and row["training"]["samples"] == steps * 4, name)
             require(row["evaluation"]["checked_generations"] == 160, name)
             scores[name] = check_scores(row["evaluation"], 160, name)
+        if rc2:
+            for ordinary, shared in (("ddp", "shared"), ("grpo", "grpo_shared")):
+                for key in ("adapter_sha256", "evaluation"):
+                    require(run[ordinary][key] == original[seed][ordinary][key], "RC1 replay")
+                before, after = (run[k]["evaluation"] for k in (ordinary, shared))
+                require(before["outcomes"] == after["outcomes"], "shared evaluation")
+                require(abs(before["target_nll"] - after["target_nll"]) < 0.00021, "shared NLL")
         points[seed] = scores
     return points
 
@@ -496,8 +609,341 @@ def indexing():
     return {"rows": count, "mib": size / 1024**2, **rates}
 
 
+def checked_window(row, name, *, policy, batch=4, warmup=None, steps=None):
+    if warmup is None:
+        warmup, steps = (2, 6) if policy else (32 // batch, 160 // batch)
+    require(
+        (row["global_batch"], row["warmup"], row["steps"], row["samples"])
+        == (batch, warmup, steps, steps * batch)
+        and row["timer"] == "synchronized_rank_max"
+        and 0 < row["seconds"] < math.inf
+        and row["tokens_per_second"] == row["tokens"] / row["seconds"]
+        and row["samples_per_second"] == row["samples"] / row["seconds"]
+        and row["peak_rss_bytes"] > 0
+        and row["peak_cuda_bytes"] == 0
+        and row["final_loss"] == row["losses"][-1],
+        name,
+    )
+    if policy:
+        digest = row["action_sha256"]
+        require(len(digest) == 64 and all(c in "0123456789abcdef" for c in digest), name)
+        trace = row["rollout_trace"]
+        require(
+            row["policy_updates"] == 2
+            and row["completions"] == steps * batch * 4
+            and len(trace) == steps + warmup
+            and sum(t[0] for t in trace[warmup:]) == row["tokens"],
+            name,
+        )
+    else:
+        require(row["tokens"] == 2 * steps * batch, name)
+
+
+def paired_switch(
+    entry, *, mode, name, switch="prefix_sharing", pairs=6, hosts=2, warmup=None, steps=None
+):
+    env = entry["environment"]
+    strategy = "fsdp" if switch == "retain_rollout_weights" else "ddp"
+    scaling = switch == "scale_out"
+    require(
+        entry["switch"] == switch
+        and entry["hosts"] == hosts
+        and entry["micro_batch"] == 2
+        and env["runtime"] == "0.1.0rc2"
+        and (("world" not in env) if scaling else env["world"] == 2)
+        and env["global_batch"] == 4
+        and env["device"] == "cpu"
+        and env["backend"] == "gloo"
+        and env["strategy"] == strategy
+        and env["dtype"] == "float32"
+        and env["mode"] == mode
+        and env["gradient_compression"] == "none"
+        and env["trainable"] == 460800
+        and len(env["workload"]) == 64,
+        name,
+    )
+    runs = entry["runs"]
+    require(len(runs["hematrain"]) == pairs, name)
+    for i, (a, b) in enumerate(zip(runs["hematrain"], runs["standard"], strict=True), 1):
+        validate_pair(a, b, i, baseline="standard")
+        for world, r in ((2, a), (1, b)):
+            checked_window(r, name, policy=mode == "grpo", warmup=warmup, steps=steps)
+            if scaling:
+                require(
+                    r["world"] == world
+                    and r["accumulate"] * world == 2
+                    and r["seconds"] < r["launch_seconds"] < math.inf,
+                    name,
+                )
+    matched = paired_rates(runs, "standard")
+    require(matched == entry["paired"], name)
+    rates = [[r["tokens_per_second"] for r in runs[arm]] for arm in ("hematrain", "standard")]
+    gap = max(
+        abs(x - y)
+        for a, b in zip(runs["hematrain"], runs["standard"], strict=True)
+        for field in ("warmup_losses", "losses")
+        for x, y in zip(a[field], b[field], strict=True)
+    )
+    result = {
+        "file": name,
+        "gap": gap,
+        "rates": rates,
+        "native": median(rates[0]),
+        "reference": median(rates[1]),
+        "rss": [median(r["peak_rss_bytes"] for r in runs[arm]) for arm in ("hematrain", "standard")],
+        **matched,
+    }
+    if scaling:
+        wall = median(
+            b["launch_seconds"] / a["launch_seconds"]
+            for a, b in zip(runs["hematrain"], runs["standard"], strict=True)
+        )
+        require(
+            entry["prefix_sharing"] == name.endswith("-shared")
+            and entry["reference_hosts"] == 1
+            and entry["launch_ratio"] == wall
+            and entry["parallel_efficiency"] == matched["median"] / 2,
+            name,
+        )
+        result.update(launch_ratio=wall, parallel_efficiency=entry["parallel_efficiency"])
+    return result
+
+
+def linux_prefix():
+    name = "rc2/linux-prefix"
+    raw = read(name)
+    entry = raw["prefix"]
+    require(
+        raw["worker"] == "hematrain-0.1.0rc2-py3-none-any.whl"
+        and "egress_discipline" not in raw
+        and (entry["snapshot"], entry["revision"]) == (MODEL, REVISION)
+        and (entry["dataset"], entry["dataset_revision"]) == (BANK_TRAIN["name"], banking.REVISION)
+        and entry["sha256"] == [BANK_TRAIN_HASH, BANK_RL_HASH]
+        and entry["initial_sft_steps"] == 144
+        and entry["initial_sft_seed"] == 42,
+        name,
+    )
+    return {mode: paired_switch(entry[mode], mode=mode, name=name) for mode in ("sft", "grpo")}
+
+
+def crossover(batch, reference="torch"):
+    name = f"rc2/{'sharing' if reference == 'standard' else 'crossover'}-{batch}"
+    raw = read(name)
+    env = raw["environment"]
+    require(
+        (env["model"], env["revision"]) == (MODEL, REVISION)
+        and env["seed"] == 42
+        and env["workers"] == 2
+        and env["threads"] == 1
+        and env["device"] == "cpu"
+        and env["runtime"] == "0.1.0rc2"
+        and env["global_batch"] == batch
+        and env["dataset"] == BANK_TRAIN,
+        name,
+    )
+    runs = raw["runs"]
+    require(len(runs["hematrain"]) == 6, name)
+    for i, (a, b) in enumerate(zip(runs["hematrain"], runs[reference], strict=True), 1):
+        validate_pair(a, b, i, baseline=reference)
+        for r in (a, b):
+            require(
+                r["global_batch"] == batch
+                and r["tokens"] == 320
+                and r["samples"] == 160
+                and r["warmup"] == 32 // batch
+                and r["steps"] == len(r["step_seconds"]) == 160 // batch
+                and all(0 < t < math.inf for t in r["step_seconds"])
+                and sum(r["step_seconds"]) == r["seconds"]
+                and r["tokens_per_second"] == 320 / r["seconds"],
+                name,
+            )
+    pairs = paired_rates(runs, reference)
+    require(pairs == raw["paired"], name)
+    sizes = raw["positions"]
+    require(0 < sizes["shared"] < sizes["rows"] and 0 < sizes["packed_batches"] <= 320 // batch, name)
+    return dict(file=name, **sizes, **pairs)
+
+
+def long_prompt():
+    from .branch import verify
+
+    receipt = read("rc2/branch")
+    verify(receipt)
+    initial = next(r for r in read("rc2/banking") if r["seed"] == 42)
+    require(receipt["initial_adapter_sha256"] == initial["ddp"]["adapter_sha256"], "branch adapter")
+    return [
+        [
+            r["prompt_tokens"],
+            r["valid_tokens"],
+            r["paired_median"],
+            max(t["relative_gradient_error"] for t in r["trials"]),
+        ]
+        for r in receipt["runs"]
+    ]
+
+
+def release_replays():
+    cases = {
+        "ddp": ("ddp", "none"),
+        "fp16": ("ddp", "fp16"),
+        "fsdp": ("fsdp", "none"),
+        "hsdp": ("hsdp", "none"),
+        "diloco": ("diloco", "none"),
+        "grpo": ("ddp", "none"),
+        "fp16-grpo": ("ddp", "fp16"),
+        "diloco-grpo": ("diloco", "none"),
+        "int12": ("ddp", "int12"),
+        "int8-grpo": ("ddp", "int8"),
+        "fsdp-grpo": ("fsdp", "none"),
+    }
+    results = []
+    for key, (strategy, codec) in cases.items():
+        name = "rc2/replay-" + key
+        r = read(name)
+        phase = "grpo" if key.endswith("grpo") else "sft"
+        require(
+            r["strategy"] == strategy
+            and r["gradient_compression"] == codec
+            and r["mode"] == phase
+            and r["prefix_sharing"] == (key in ("int12", "int8-grpo", "fsdp-grpo"))
+            and r["retain_rollout_weights"] == (key == "fsdp-grpo")
+            and r["world"] == (4 if strategy == "hsdp" else 2)
+            and r["signal"] == "SIGKILL"
+            and 4 < r["after_step"] < 12
+            and r["resumed_step"] == 4
+            and r["final_step"] == 12
+            and r["adapter_tensors"] > 0
+            and len(r["losses"]) == (6 if strategy == "diloco" else 12)
+            and all(math.isfinite(x) for x in r["losses"])
+            and r["restart_seconds"] > 0
+            and set(r["exact_match"])
+            == {"adapter", "optimizer", "rng", "data_cursor", "export", "losses"},
+            name,
+        )
+        if r["prefix_sharing"]:
+            require(r["async_checkpoint"], name)
+        if key == "fsdp-grpo":
+            require(r["max_new_tokens"] == 4, name)
+        results.append(
+            [name, strategy, phase, codec, r["prefix_sharing"], r["world"], r["restart_seconds"]]
+        )
+    return results
+
+
+def workflow(batch_size):
+    from .pipeline import ARMS, validate
+
+    name = "rc2/batched" if batch_size == 16 else "rc2/pipeline"
+    data = read(name)
+    require(data.get("eval_batch_size", 1) == batch_size, name)
+    grades = read("rc2/banking")
+    ratios = validate(data, grades)
+    require(data["paired"] == ratios, name)
+    trials, nll_gaps = [], []
+    for pair in data["pairs"]:
+        reference = next(r for r in grades if r["seed"] == pair["seed"])
+        stages = []
+        for arm in ("current", "previous"):
+            r = pair[arm]
+            for label, stage in zip(("sft", "grpo"), ARMS[arm], strict=True):
+                nll_gaps.append(abs(r[label]["nll"] - reference[stage]["evaluation"]["target_nll"]))
+            stages.extend([r["sft"]["launch_seconds"] + r["grpo"]["launch_seconds"], r["wall_seconds"]])
+        trials.append([pair["seed"], pair["order"][0], *stages])
+    return {"file": name, "trials": trials, "nll_gap": max(nll_gaps), **ratios}
+
+
+def release_drills():
+    """Interrupted jobs running the packaged worker in isolated Linux guests."""
+    receipts = []
+    for label, strategy, phase, initial, recovered in (
+        ("retention", "fsdp", "grpo", 2, 1),
+        ("hybrid", "hsdp", "grpo", 4, 4),
+        ("controller", "ddp", "sft", 2, 2),
+    ):
+        name = "rc2/linux-" + label
+        raw = read(name)
+        events = raw[phase]["events"]
+        ready = [e for e in events if e["event"] == "ready"]
+        require(
+            raw["worker"] == "hematrain-0.1.0rc2-py3-none-any.whl"
+            and raw["async_checkpoint"]
+            and raw["strategy"] == strategy
+            and raw["loss_phase"] == phase
+            and raw["spare"] == (label == "hybrid")
+            and raw["recovered_world"] == recovered
+            and 0 < raw["restart_seconds"] < raw[phase]["elapsed_seconds"]
+            and 4 <= raw["durable_step_at_loss"] <= raw["observed_step_at_loss"] < events[-1]["step"]
+            and raw["durable_step_at_loss"] <= raw["recovered_step"] < events[-1]["step"]
+            and [e["world"] for e in ready] == [initial, recovered]
+            and [e["step"] for e in ready] == [0, raw["recovered_step"]]
+            and ready[0]["fingerprint"] == ready[1]["fingerprint"]
+            and all(
+                e["runtime"] == "0.1.0rc2"
+                and e["prefix_sharing"]
+                and e["retain_rollout_weights"] == (phase == "grpo")
+                and e["indexer"] == "blood"
+                for e in ready
+            )
+            and raw["sft"]["events"][-1]["step"] == 24
+            and raw["grpo"]["events"][-1]["step"] == 12
+            and 0 < raw["grpo_nonzero_reports"] <= raw["grpo_total_reports"] == 12,
+            name,
+        )
+        if label == "controller":
+            require(
+                raw["lost_role"] == "controller"
+                and raw["relaunch"] == "explicit"
+                and raw["idle_peers_with_free_lock"] == 2
+                and 0 < raw["idle_seconds"] < raw["restart_seconds"],
+                name,
+            )
+        receipts.append(
+            [name, strategy, phase, initial, recovered, raw["recovered_step"], raw["restart_seconds"]]
+        )
+    return receipts
+
+
+def current_release():
+    from .actions import verify
+
+    verify(read("rc2/actions"), read("rc2/grpo-rc1"))
+    return {
+        "workflows": {size: workflow(size) for size in (1, 16)},
+        "replays": release_replays(),
+        "drills": release_drills(),
+        "speed": public_throughput(rc2=True),
+        "quality": banking_scores(rc2=True),
+        "crossover": [crossover(batch) for batch in (4, 8)],
+        "sharing": [crossover(batch, "standard") for batch in (4, 8)],
+        "branch": long_prompt(),
+        "long": paired_switch(
+            read("rc2/long"),
+            name="rc2/long",
+            mode="grpo",
+            pairs=4,
+            hosts=1,
+            warmup=1,
+            steps=3,
+        ),
+        "sharded": paired_switch(
+            read("rc2/sharded"),
+            name="rc2/sharded",
+            mode="grpo",
+            switch="retain_rollout_weights",
+            pairs=4,
+            hosts=1,
+        ),
+        "prefix": linux_prefix(),
+        "codecs": {
+            codec: network(f"rc2/linux-{codec}", limited=True, pretrained=True, candidate=codec)
+            for codec in ("int8", "int12")
+        },
+    }
+
+
 def render():
     data = {
+        "current": current_release(),
         "speed": {
             "tiny": throughput("cpu", 1, 5),
             "pretrained": throughput("cpu-ddp", 2, 6),

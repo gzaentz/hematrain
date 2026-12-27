@@ -9,6 +9,7 @@ import math
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 MODEL = "HuggingFaceTB/SmolLM2-135M-Instruct"
@@ -97,7 +98,7 @@ def read_model(path):
                 raise ValueError(f"expected {name} from {MODEL} at {REVISION}")
 
 
-def evaluate(snapshot, adapter=None, *, held_out=None):
+def evaluate(snapshot, adapter=None, *, held_out=None, batch_size=1):
     """Use stock Transformers and PEFT independently of the training loader."""
     import torch
     from peft import PeftModel
@@ -115,52 +116,83 @@ def evaluate(snapshot, adapter=None, *, held_out=None):
     if adapter is not None:
         model = PeftModel.from_pretrained(model, adapter, local_files_only=True, is_trainable=False)
     model.eval()
-    outcomes = []
-    total_nll = 0.0
+    return grade(
+        model,
+        tokenizer,
+        records(2) if held_out is None else held_out,
+        check_generation=held_out is not None,
+        batch_size=batch_size,
+    )
+
+
+def grade(model, tokenizer, rows, *, check_generation, batch_size):
+    """Score the last two predictions and independently decode without the answer."""
+    import torch
+
+    if type(batch_size) is not int or not 1 <= batch_size <= 64:
+        raise ValueError("choose an evaluation batch size between 1 and 64")
+    encoded = []
+    for record in rows:
+        prompt = [tokenizer.bos_token_id, *tokenizer.encode(record["prompt"], add_special_tokens=False)]
+        target = tokenizer.encode(record["response"], add_special_tokens=False)
+        if len(target) != 1 or len(prompt) + 2 > 96:
+            raise ValueError("unexpected tokenization")
+        encoded.append((prompt, target[0]))
+    if not encoded:
+        raise ValueError("expected evaluation rows")
+
+    # Reduce left padding without changing the order of the reported grades.
+    order = list(range(len(encoded)))
+    if batch_size > 1:
+        order.sort(key=lambda i: len(encoded[i][0]))
+    outcomes = [0] * len(encoded)
+    nll = [0.0] * len(encoded)
+    eos = tokenizer.eos_token_id
     with torch.inference_mode():
-        for record in records(2) if held_out is None else held_out:
-            prompt = [
-                tokenizer.bos_token_id,
-                *tokenizer.encode(record["prompt"], add_special_tokens=False),
-            ]
-            target = tokenizer.encode(record["response"], add_special_tokens=False)
-            if len(target) != 1 or len(prompt) + 2 > 96:
-                raise ValueError("unexpected tokenization")
-            # A greedy exact match requires the correct code and then EOS.
-            # Only a correct first token gives credit for the second.
-            ids = torch.tensor([prompt + target])
-            logits = model(input_ids=ids, attention_mask=torch.ones_like(ids), use_cache=False).logits[
-                0, -2:
-            ]
-            labels = torch.tensor([target[0], tokenizer.eos_token_id])
-            total_nll += torch.nn.functional.cross_entropy(
-                logits.float(), labels, reduction="sum"
-            ).item()
+        for start in range(0, len(order), batch_size):
+            indices = order[start : start + batch_size]
+            width = max(len(encoded[i][0]) for i in indices)
+            ids = torch.full((len(indices), width + 1), eos, dtype=torch.long)
+            mask = torch.zeros_like(ids)
+            for j, i in enumerate(indices):
+                prompt, target = encoded[i]
+                offset = width - len(prompt)
+                ids[j, offset:] = torch.tensor([*prompt, target])
+                mask[j, offset:] = 1
+            # The scalar oracle retains the original full vocabulary head.
+            options = {}
+            if batch_size > 1:
+                options = dict(logits_to_keep=2, position_ids=(mask.cumsum(-1) - 1).clamp_min_(0))
+            logits = model(input_ids=ids, attention_mask=mask, use_cache=False, **options).logits[:, -2:]
+            labels = torch.stack((ids[:, -1], torch.full_like(ids[:, -1], eos)), dim=-1)
             flags = logits.argmax(-1).eq(labels)
-            outcomes.append(int(flags[0]) + int(flags.all()))
-            if held_out is not None:
-                # Check the public task against actual generation without
-                # putting the answer or the EOS token in the model's input.
-                prefix = torch.tensor([prompt])
+            if check_generation:
                 decoded = model.generate(
-                    input_ids=prefix,
-                    attention_mask=torch.ones_like(prefix),
+                    input_ids=ids[:, :-1].contiguous(),
+                    attention_mask=mask[:, :-1].contiguous(),
                     max_new_tokens=2,
                     do_sample=False,
                     use_cache=True,
-                    pad_token_id=tokenizer.eos_token_id,
-                )[0, len(prompt) :].tolist()
-                greedy = int(decoded[:1] == target) + int(decoded == labels.tolist())
-                if greedy != outcomes[-1]:
-                    raise ValueError(f"stock greedy decode disagreed on case {len(outcomes)}")
+                    pad_token_id=eos,
+                )[:, width:].tolist()
+            for j, i in enumerate(indices):
+                nll[i] = torch.nn.functional.cross_entropy(
+                    logits[j].float(), labels[j], reduction="sum"
+                ).item()
+                outcomes[i] = int(flags[j, 0]) + int(flags[j].all())
+                if check_generation:
+                    answer = labels[j].tolist()
+                    greedy = int(decoded[j][:1] == answer[:1]) + int(decoded[j] == answer)
+                    if greedy != outcomes[i]:
+                        raise ValueError(f"stock greedy decode disagreed on case {i + 1}")
     result = {
         "tickets": len(outcomes),
         "correct_code": sum(x > 0 for x in outcomes),
         "exact_with_eos": outcomes.count(2),
-        "target_nll": total_nll / (2 * len(outcomes)),
+        "target_nll": sum(nll) / (2 * len(outcomes)),
         "outcomes": outcomes,
     }
-    if held_out is not None:
+    if check_generation:
         result["checked_generations"] = len(outcomes)
     return result
 
@@ -177,6 +209,10 @@ def run(
     sft_window=4,
     outer_lr=0.7,
     held_out=None,
+    port=29761,
+    previous=None,
+    eval_batch_size=1,
+    data_root=None,
 ):
     rl = initial is not None
     cluster = {
@@ -187,14 +223,14 @@ def run(
         "global_batch": 4,
         "micro_batch": 2,
         "retries": 1,
-        "port": 29761,
+        "port": port,
     }
     config = dict(
         mode="grpo" if rl else "sft",
         strategy="diloco" if name in {"diloco", "grpo_diloco", "diloco_lower"} else "ddp",
         seed=seed,
         model=str(snapshot),
-        data=str(root / ("policy-data" if rl else "sft-data")),
+        data=str((data_root or root) / ("policy-data" if rl else "sft-data")),
         output=str(root / name),
         steps=8 if rl else steps,
         max_length=96,
@@ -208,8 +244,11 @@ def run(
     if config["strategy"] == "diloco":
         cluster.update(replica_workers=1)
         config.update(local_steps=2 if rl else sft_window, outer_lr=outer_lr, outer_momentum=0.9)
-    if name == "fp16":
-        config.update(gradient_compression="fp16")
+    codec = name.removeprefix("grpo_")
+    if codec in {"fp16", "int8", "int12"}:
+        config.update(gradient_compression=codec)
+    if name in {"shared", "grpo_shared"}:
+        config.update(prefix_sharing=True)
     if rl:
         config.update(
             adapter=str(initial),
@@ -222,14 +261,20 @@ def run(
     job = root / (name + ".json")
     job.write_text(json.dumps({"cluster": cluster, "train": config}, indent=2) + "\n")
     log = root / (name + ".jsonl")
+    env = dict(os.environ, HEMATRAIN_PYTHON=sys.executable)
+    if previous is not None:
+        env["PYTHONPATH"] = str(previous)
     with log.open("x") as stream:
+        began = time.perf_counter()
         subprocess.run(
             [launcher, "run", job],
-            env=dict(os.environ, HEMATRAIN_PYTHON=sys.executable),
+            env=env,
+            cwd=previous,
             stdout=stream,
             check=True,
             timeout=1800,
         )
+        launched_seconds = time.perf_counter() - began
     events = [json.loads(line) for line in log.read_text().splitlines() if line.startswith('{"event"')]
     ready = [row for row in events if row["event"] == "ready"]
     updates = [row for row in events if row["event"] == "step"]
@@ -242,6 +287,7 @@ def run(
         or ready[0]["step"] != 0
         or ready[0]["indexer"] != "blood"
         or ready[0]["gradient_compression"] != config.get("gradient_compression", "none")
+        or ready[0].get("prefix_sharing", False) != config.get("prefix_sharing", False)
         or len(updates) * config.get("local_steps", 1) != config["steps"]
         or last["event"] != "done"
         or last["step"] != config["steps"]
@@ -250,10 +296,11 @@ def run(
         raise RuntimeError(f"incomplete run, inspect {log}")
     export = Path(last.pop("adapter"))
     summary = {
+        "launch_seconds": launched_seconds,
         "trainable": ready[0]["trainable"],
         "total": ready[0]["total"],
         "training": {k: v for k, v in last.items() if k != "event"},
-        "evaluation": evaluate(snapshot, export, held_out=held_out),
+        "evaluation": evaluate(snapshot, export, held_out=held_out, batch_size=eval_batch_size),
         "nonzero_gradient_reports": sum(e["grad_norm"] > 0 for e in updates),
     }
     if held_out is not None:
@@ -297,11 +344,23 @@ def main():
         "--out", type=Path, required=True, help="fresh directory for logs, data and adapters"
     )
     parser.add_argument("--launcher", type=Path, default=Path("bin/hematrain"))
+    parser.add_argument("--eval-batch-size", type=int, default=1, help="grade 1 to 64 queries together")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--port", type=int, default=29761, help="first TCP rendezvous port")
     parser.add_argument(
         "--steps", type=int, choices=(48, 144), help="SFT horizon. Default 48, or 144 on BANKING77"
     )
     study = parser.add_mutually_exclusive_group()
+    study.add_argument(
+        "--codec",
+        choices=("int8", "int12", "fp16"),
+        help="run a compressed SFT and GRPO pair from its own SFT export",
+    )
+    study.add_argument(
+        "--performance",
+        action="store_true",
+        help="compare ordinary DDP, shared prefixes and int8 across SFT and GRPO",
+    )
     study.add_argument(
         "--fp16", action="store_true", help="run just DDP SFT with FP16 gradient compression"
     )
@@ -315,6 +374,8 @@ def main():
         "--outer-lr", type=float, help="override the outer learning rate for --sft-window"
     )
     args = parser.parse_args()
+    if not 1 <= args.eval_batch_size <= 64:
+        parser.error("eval-batch-size must be between 1 and 64")
     if args.steps is None:
         args.steps = 144 if args.banking77 is not None else 48
     if args.outer_lr is not None and (
@@ -345,7 +406,8 @@ def main():
         "revision": REVISION,
         "device": "two CPU ranks on one host",
         "seed": args.seed,
-        "base": evaluate(args.model, held_out=held_out),
+        "base": evaluate(args.model, held_out=held_out, batch_size=args.eval_batch_size),
+        "eval_batch_size": args.eval_batch_size,
     }
     if args.banking77 is not None:
         result["dataset"] = {
@@ -359,16 +421,25 @@ def main():
             ],
         }
     print("base", result["base"], flush=True)
-    sft = None
+    sft = {}
     if args.sft_window:
         result["sft_window"] = args.sft_window
         result["outer_lr"] = args.outer_lr or 0.7
     stages = ("diloco",) if args.sft_window else ("ddp", "diloco", "grpo", "grpo_diloco")
-    if args.fp16:
+    if args.codec:
+        stages = (args.codec, f"grpo_{args.codec}")
+    elif args.performance:
+        stages = ("ddp", "grpo", "shared", "grpo_shared", "int8", "grpo_int8")
+    elif args.fp16:
         stages = ("fp16",)
     elif args.banking77 is not None and not args.sft_window:
         stages += ("fp16", "diloco_lower")
     for stage in stages:
+        warm_start = None
+        if stage.startswith("grpo"):
+            # The DiLoCo comparison uses the same DDP export on both arms.
+            parent = "ddp" if stage in ("grpo", "grpo_diloco") else stage.removeprefix("grpo_")
+            warm_start = sft[parent]
         export, result[stage] = run(
             root,
             args.launcher,
@@ -376,13 +447,15 @@ def main():
             stage,
             args.seed,
             args.steps,
-            sft if stage.startswith("grpo") else None,
+            warm_start,
+            port=args.port,
             sft_window=args.sft_window or 4,
             outer_lr=0.2 if stage == "diloco_lower" else args.outer_lr or 0.7,
             held_out=held_out,
+            eval_batch_size=args.eval_batch_size,
         )
-        if stage == "ddp":
-            sft = export
+        if not stage.startswith("grpo"):
+            sft[stage] = export
         print(stage, result[stage], flush=True)
         (root / "result.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
 

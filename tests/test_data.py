@@ -239,3 +239,38 @@ def test_io_watchdog_reports_reads_and_throttles(tmp_path, monkeypatch):
     with JsonlDataset(tmp_path, ["train.jsonl"]) as data:
         assert len(data) == 1
     assert events == [101.0, 103.0]
+
+
+@pytest.mark.parametrize("native", [True, False])
+def test_metadata_recheck_reopens_and_hashes_entire_shard(tmp_path, native):
+    from time import sleep
+
+    path = tmp_path / "data"
+    path.write_bytes(b'{"text":"aa"}\n{"text":"bb"}\n')
+    launcher = "bin/hematrain" if native else None
+    original = path.stat()
+    with JsonlDataset(tmp_path, ["data"], indexer=launcher) as data:
+        assert data[0]["text"] == "aa"
+        sleep(0.01)  # allow the filesystem timestamp to advance
+        path.chmod(0o600 if original.st_mode & 0o044 else 0o640)
+        assert path.stat().st_ctime_ns != original.st_ctime_ns
+        assert data[0]["text"] == "aa"
+        assert data._shards[0].identity[-1] == path.stat().st_ctime_ns
+        sleep(0.01)
+        path.write_bytes(b'{"text":"aa"}\n{"text":"cc"}\n')
+        os.utime(path, ns=(original.st_atime_ns, original.st_mtime_ns))
+        # The requested record itself has not changed.
+        with pytest.raises(DataError, match="changed"):
+            data[0]
+
+
+def test_recheck_does_not_adopt_replaced_path(tmp_path):
+    path = tmp_path / "data"
+    path.write_bytes(b'{"text":"aa"}\n')
+    with JsonlDataset(tmp_path, ["data"]) as data:
+        assert data[0]["text"] == "aa"
+        path.rename(tmp_path / "old")
+        path.write_bytes(b'{"text":"aa"}\n')
+        (tmp_path / "old").chmod(0o600)
+        with pytest.raises(DataError, match="changed"):
+            data[0]

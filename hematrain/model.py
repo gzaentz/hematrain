@@ -331,6 +331,10 @@ def load(cfg: Train, *, base_id=None):
         raise ValueError(f"requested context {context} exceeds model limit {limit}")
     if cfg.mode == "grpo":
         _check_rollout_positions(base.config, context)
+    if cfg.prefix_sharing:
+        from .prefix import check_model
+
+        check_model(base.config)
     base.config.use_cache = False
     if cfg.activation_checkpointing:
         base.activation_checkpointing_enable(activation_checkpointing_kwargs={"use_reentrant": False})

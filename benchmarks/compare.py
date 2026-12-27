@@ -18,11 +18,14 @@ import time
 from pathlib import Path
 from statistics import median
 
+from hematrain import __version__
+
 RTOL, ATOL = 1e-4, 1e-5
 BASELINES = {
     "trl": "TRL",
     "trl-shared": "TRL loop with HemaTrain loss",
     "torch": "PyTorch",
+    "previous": "Previous HemaTrain",
     "deepspeed": "DeepSpeed ZeRO-2",
 }
 
@@ -38,7 +41,13 @@ def validate_pair(native, reference, trial, diagnostic=None, *, baseline="trl", 
     work = ("samples", "steps", "warmup", "global_batch", "tokens")
     if any(native[k] != reference[k] for k in work):
         raise RuntimeError(f"incomparable workload in trial {trial}")
+    if any(
+        native.get(k) != reference.get(k) for k in ("rollout_trace", "policy_updates", "completions")
+    ):
+        raise RuntimeError(f"incomparable GRPO outcomes in trial {trial}")
     rows = (native, reference)
+    if baseline != "previous" and native.get("action_sha256") != reference.get("action_sha256"):
+        raise RuntimeError(f"different GRPO trajectories in trial {trial}")
     if any(len(r["losses"]) != native["steps"] for r in rows):
         raise RuntimeError(f"incomplete loss trace in trial {trial}")
     pairs = list(zip(native["losses"], reference["losses"], strict=True))
@@ -51,6 +60,8 @@ def validate_pair(native, reference, trial, diagnostic=None, *, baseline="trl", 
             raise RuntimeError(f"incomplete warmup loss trace in trial {trial}")
         pairs = list(zip(native["warmup_losses"], reference["warmup_losses"], strict=True)) + pairs
         start = 1
+    if any(not math.isfinite(loss) for pair in pairs for loss in pair):
+        raise RuntimeError(f"non-finite loss in trial {trial}")
     bad = [
         step
         for step, (a, b) in enumerate(pairs, start)
@@ -196,6 +207,190 @@ def aggregate_ranks(ranks: list[dict], baseline: str) -> dict:
     return result
 
 
+def installed_version(path, env):
+    """Verify both executable and import origin in the comparison checkout."""
+    check = (
+        "from pathlib import Path; import hematrain; "
+        "assert Path(hematrain.__file__).resolve().parent == Path.cwd()/'hematrain'; "
+        "print(hematrain.__version__)"
+    )
+    version = subprocess.check_output(
+        [sys.executable, "-c", check],
+        cwd=path,
+        env=env,
+        text=True,
+        timeout=30,
+    ).strip()
+    result = subprocess.run(
+        [path / "bin" / "hematrain", "--version"],
+        cwd=path,
+        env=env,
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    tag = version.replace("rc", "-rc.")
+    if (result.stderr + result.stdout).strip() != f"hematrain {tag}":
+        raise ValueError("version mismatch between previous launcher and worker")
+    return version
+
+
+def launch_native(command, *, env, timeout, cwd=None):
+    """Bound a whole launcher session, including local supervisors and SSH clients."""
+    with subprocess.Popen(
+        command, env=env, cwd=cwd, text=True, stdout=subprocess.PIPE, start_new_session=True
+    ) as child:
+        try:
+            output, _ = child.communicate(timeout=timeout)
+        except BaseException:
+            # Signal the group even if the leader exited with a child holding stdout.
+            for sig in (signal.SIGTERM, signal.SIGKILL):
+                try:
+                    os.killpg(child.pid, sig)
+                except ProcessLookupError:
+                    break
+                try:
+                    child.communicate(timeout=5)
+                    break
+                except subprocess.TimeoutExpired:
+                    pass
+            raise
+        if child.returncode:
+            raise subprocess.CalledProcessError(child.returncode, command)
+        return [json.loads(line) for line in output.splitlines() if line.startswith('{"event"')]
+
+
+def worker_signature(ready, cfg, peak_cuda_bytes):
+    """Tie labels to the worker that ran the update, including remote jobs."""
+    device = cfg.get("device", "cpu")
+    if (
+        ready.get("runtime") != __version__
+        or ready.get("device") != device
+        or ready.get("dtype") != cfg.get("dtype", "float32")
+        or ready.get("backend") != ("nccl" if device == "cuda" else "gloo")
+        or not ready.get("workload")
+        or device == "cuda"
+        and (peak_cuda_bytes <= 0 or not ready.get("accelerator"))
+        or device == "cpu"
+        and peak_cuda_bytes != 0
+    ):
+        raise RuntimeError("wrong worker version, workload or accelerator backend")
+    return {
+        k: ready[k]
+        for k in (
+            "runtime",
+            "workload",
+            "device",
+            "backend",
+            "accelerator",
+            "dtype",
+            "strategy",
+            "world",
+            "mode",
+            "trainable",
+            "total",
+            "global_batch",
+            "gradient_compression",
+        )
+    }
+
+
+def native_window(events, *, job, warmup, steps, previous=False):
+    """Time complete, consecutive distributed steps without a checkpoint."""
+    ready = [e for e in events if e["event"] == "ready"]
+    updates = [e for e in events if e["event"] == "step"]
+    cluster, cfg = job["cluster"], job["train"]
+    expected_length = warmup + steps + 1
+    world = cluster["workers"] * cluster["target_nodes"]
+    if (
+        len(ready) != 1
+        or ready[0]["step"] != 0
+        or ready[0]["world"] != world
+        or ready[0]["global_batch"] != cluster["global_batch"]
+        or ready[0]["mode"] != cfg.get("mode", "sft")
+        or ready[0]["strategy"] != cfg.get("strategy", "ddp")
+        or ready[0]["gradient_compression"]
+        != (cfg.get("gradient_compression", "none") if world > 1 else "none")
+        or any(
+            ready[0].get(k, False) != cfg.get(k, False)
+            for k in ("prefix_sharing", "retain_rollout_weights")
+        )
+        or events[-1]["event"] != "done"
+        or events[-1]["step"] != expected_length
+        or events[-1]["resumed_from"] != 0
+        or [e["step"] for e in updates] != list(range(1, expected_length + 1))
+        or any(e["attempt"] != 0 or e["world"] != world for e in updates)
+        or any(e["checkpoint_requested"] or e["committed"] for e in updates[:-1])
+        or any(not math.isfinite(e["elapsed"]) or e["elapsed"] <= 0 for e in updates)
+        or any(a["elapsed"] >= b["elapsed"] for a, b in zip(updates[:-1], updates[1:], strict=True))
+    ):
+        raise RuntimeError("unexpected native benchmark window")
+    window = updates[warmup:-1]
+    extra = {}
+    if previous:
+        # RC1 ends each step with a synchronous metric collective after
+        # optimizer.step. Its protocol has no benchmark event or action digest.
+        seconds = window[-1]["elapsed"] - updates[warmup - 1]["elapsed"]
+        extra["timer"] = "rank_zero_after_reduction"
+    else:
+        clocks = [e for e in events if e["event"] == "benchmark"]
+        if (
+            len(clocks) != 1
+            or cfg.get("benchmark_warmup") != warmup
+            or clocks[0]["warmup"] != warmup
+            or clocks[0]["steps"] != steps
+            or clocks[0]["world"] != world
+        ):
+            raise RuntimeError("missing or invalid synchronized measurement")
+        seconds = clocks[0]["seconds"]
+        extra["timer"] = "synchronized_rank_max"
+        extra["worker"] = worker_signature(ready[0], cfg, events[-1]["peak_cuda_bytes"])
+        if cfg.get("mode") == "grpo":
+            digest = clocks[0].get("action_sha256", "")
+            if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+                raise RuntimeError("missing GRPO action digest")
+            extra["action_sha256"] = digest
+    tokens = sum(e["tokens"] for e in window)
+    if not math.isfinite(seconds) or seconds <= 0 or any(e["tokens"] <= 0 for e in updates):
+        raise RuntimeError("invalid measured workload")
+    samples = steps * cluster["global_batch"]
+    report = {
+        **extra,
+        "steps": steps,
+        "warmup": warmup,
+        "global_batch": cluster["global_batch"],
+        "seconds": seconds,
+        "samples": samples,
+        "tokens": tokens,
+        "samples_per_second": samples / seconds,
+        "tokens_per_second": tokens / seconds,
+        "peak_rss_bytes": events[-1]["peak_rss_bytes"],
+        "peak_cuda_bytes": events[-1]["peak_cuda_bytes"],
+        "final_loss": window[-1]["loss"],
+        "losses": [e["loss"] for e in window],
+        "warmup_losses": [e["loss"] for e in updates[:warmup]],
+    }
+    if cfg.get("mode") == "grpo":
+        report["policy_updates"] = cfg.get("policy_updates", 1)
+        count = cluster["global_batch"] * cfg.get("generations", 4)
+        if not all(e["sequence_count"] == count for e in updates):
+            raise RuntimeError("incomplete rollout group")
+        report["completions"] = count * steps
+        report["rollout_trace"] = [
+            [e[k] for k in ("tokens", "reward_mean", "zero_std_group_fraction")] for e in updates[:-1]
+        ]
+    return report
+
+
+def paired_rates(data, baseline):
+    ratios = [
+        a["tokens_per_second"] / b["tokens_per_second"]
+        for a, b in zip(data["hematrain"], data[baseline], strict=True)
+    ]
+    return {"ratios": ratios, "median": median(ratios), "wins": sum(x > 1 for x in ratios)}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--report", type=Path, required=True)
@@ -211,6 +406,17 @@ def main():
     )
     p.add_argument("--model", type=Path, help="local pinned SmolLM2-135M-Instruct snapshot")
     p.add_argument("--banking77", type=Path, help="benchmark the four-intent BANKING77 training set")
+    p.add_argument(
+        "--prefix-sharing", action="store_true", help="share repeated histories on HemaTrain only"
+    )
+    p.add_argument("--previous", type=Path, help="trusted previous source root with bin/hematrain")
+    p.add_argument("--grpo-adapter", type=Path, help="use matching GRPO rollouts with this SFT export")
+    p.add_argument(
+        "--micro-batch",
+        type=int,
+        choices=(1, 2, 4, 8, 16),
+        help="one microbatch per rank on two workers",
+    )
     p.add_argument("--timeout", type=int, default=1800, help="maximum seconds per implementation")
     args = p.parse_args()
     if min(args.steps, args.warmup, args.repeats, args.timeout) < 1:
@@ -226,6 +432,12 @@ def main():
         p.error("--banking77 requires two workers and a pinned --model snapshot")
     if args.baseline != "trl" and (args.workers != 2 or args.device != "cpu" or not args.model):
         p.error("this reference requires two CPU workers and a pinned --model snapshot")
+    if (args.baseline == "previous") != bool(args.previous):
+        p.error("--baseline previous and --previous PATH must be supplied together")
+    if args.grpo_adapter and not (args.previous and args.banking77):
+        p.error("--grpo-adapter requires --baseline previous and --banking77")
+    if args.micro_batch and args.workers != 2:
+        p.error("--micro-batch requires two workers")
     if args.model:
         from benchmarks.pretrained import MODEL, REVISION, read_model
 
@@ -246,8 +458,13 @@ def main():
         if importlib.metadata.version("deepspeed") != "0.20.4":
             p.error("the ZeRO-2 comparison requires deepspeed==0.20.4")
         env["DS_ACCELERATOR"] = "cpu"
+    if args.previous:
+        args.previous = args.previous.resolve(strict=True)
+        previous_env = dict(env, PYTHONPATH=str(args.previous))
+        previous_version = installed_version(args.previous, previous_env)
     data = {"hematrain": [], args.baseline: []}
     dataset = None
+    signature = None
     with tempfile.TemporaryDirectory(prefix="hematrain-bench-") as temp:
         root = Path(temp)
         job = json.loads(Path("examples/local.json").read_text())
@@ -259,6 +476,8 @@ def main():
             micro_batch=2 if paired_workload else 4,
             port=29905,
         )
+        if args.micro_batch:
+            job["cluster"].update(micro_batch=args.micro_batch, global_batch=2 * args.micro_batch)
         job["train"].update(
             steps=args.steps,
             data=temp,
@@ -272,13 +491,26 @@ def main():
             job["train"]["model"] = str(args.model)
         if paired_workload:
             job["train"].update(seed=42, max_length=96)
+        if args.grpo_adapter:
+            args.grpo_adapter = args.grpo_adapter.resolve(strict=True)
+            job["train"].update(
+                mode="grpo",
+                adapter=str(args.grpo_adapter),
+                lr=0.00005,
+                generations=4,
+                temperature=1.25,
+                policy_updates=2,
+                max_new_tokens=4,
+                beta=0.02,
+            )
         # Ticket records are shared by both implementations. The original
         # single-device default retains its fixed-length copy workload.
         with (root / "train.jsonl").open("w") as out:
             if paired_workload:
                 from benchmarks.pretrained import public_splits, records
 
-                training = public_splits(args.banking77)[0] if args.banking77 else records(0)
+                split = 1 if args.grpo_adapter else 0
+                training = public_splits(args.banking77)[split] if args.banking77 else records(0)
                 for record in training:
                     print(json.dumps(record), file=out)
             else:
@@ -295,7 +527,7 @@ def main():
             dataset = {
                 "name": "PolyAI/BANKING77",
                 "revision": banking.REVISION,
-                "rows": banking.SIZES[0],
+                "rows": banking.SIZES[split],
                 "sha256": hashlib.sha256((root / "train.jsonl").read_bytes()).hexdigest(),
             }
         spec = root / "job.json"
@@ -303,12 +535,19 @@ def main():
             order = ["hematrain", args.baseline] if trial % 2 == 0 else [args.baseline, "hematrain"]
             for implementation in order:
                 train = job["train"]
-                train.update(output=str(root / str(trial)))
-                train["steps"] = (
-                    args.steps if implementation != "hematrain" else args.steps + args.warmup + 1
-                )
+                train.update(output=str(root / f"{trial}-{implementation}"))
+                if implementation == "hematrain" and args.prefix_sharing:
+                    train["prefix_sharing"] = True
+                else:
+                    train.pop("prefix_sharing", None)
+                if implementation == "hematrain":
+                    train["benchmark_warmup"] = args.warmup
+                else:
+                    train.pop("benchmark_warmup", None)
+                native = implementation in ("hematrain", "previous")
+                train["steps"] = args.steps + args.warmup + 1 if native else args.steps
                 spec.write_text(json.dumps(job))
-                if args.workers == 2 and implementation == args.baseline:
+                if args.workers == 2 and not native:
                     report = run_ddp(spec, args.warmup, env, args.timeout, args.baseline)
                 elif implementation == "trl":
                     result = root / "trl.json"
@@ -330,41 +569,21 @@ def main():
                     )
                     report = json.loads(result.read_text())
                 else:
-                    proc = subprocess.run(
-                        [args.launcher, "run", spec],
-                        env=env,
-                        check=True,
-                        stdout=subprocess.PIPE,
-                        text=True,
+                    previous = implementation == "previous"
+                    launcher = args.previous / "bin/hematrain" if previous else args.launcher
+                    events = launch_native(
+                        [launcher, "run", spec],
+                        cwd=args.previous if previous else None,
+                        env=previous_env if previous else env,
                         timeout=args.timeout,
                     )
-                    events = [
-                        json.loads(line)
-                        for line in proc.stdout.splitlines()
-                        if line.startswith('{"event"')
-                    ]
-                    updates = [e for e in events if e["event"] == "step"]
-                    window = updates[args.warmup : -1]
-                    if len(window) != args.steps or any(e["committed"] for e in window):
-                        raise RuntimeError("unexpected native benchmark window")
-                    seconds = window[-1]["elapsed"] - updates[args.warmup - 1]["elapsed"]
-                    tokens = sum(e["tokens"] for e in window)
-                    samples = args.steps * job["cluster"]["global_batch"]
-                    report = {
-                        "steps": args.steps,
-                        "warmup": args.warmup,
-                        "global_batch": job["cluster"]["global_batch"],
-                        "seconds": seconds,
-                        "samples": samples,
-                        "tokens": tokens,
-                        "samples_per_second": samples / seconds,
-                        "tokens_per_second": tokens / seconds,
-                        "peak_rss_bytes": events[-1]["peak_rss_bytes"],
-                        "peak_cuda_bytes": events[-1]["peak_cuda_bytes"],
-                        "final_loss": window[-1]["loss"],
-                        "losses": [e["loss"] for e in window],
-                    }
-                    report["warmup_losses"] = [e["loss"] for e in updates[: args.warmup]]
+                    report = native_window(
+                        events, job=job, warmup=args.warmup, steps=args.steps, previous=previous
+                    )
+                    if not previous:
+                        if signature is not None and signature != report["worker"]:
+                            raise RuntimeError("native runtime, data or model changed between trials")
+                        signature = report["worker"]
                 data[implementation].append(report)
             validate_pair(
                 data["hematrain"][-1],
@@ -411,14 +630,37 @@ def main():
             for name in ("torch", "transformers", "peft")
             + (
                 ("trl" if args.baseline == "trl-shared" else args.baseline,)
-                if args.baseline != "torch"
+                if args.baseline not in ("torch", "previous")
                 else ()
             )
         },
     }
     if dataset:
         metadata["dataset"] = dataset
-    write_new(args.report, {"environment": metadata, "median": summary, "runs": data})
+    metadata.update(
+        worker_version=signature["runtime"],
+        prefix_sharing=args.prefix_sharing,
+        micro_batch=job["cluster"]["micro_batch"],
+        mode=job["train"].get("mode", "sft"),
+    )
+    if args.previous:
+        metadata["previous_version"] = previous_version
+    if args.grpo_adapter:
+        with (args.grpo_adapter / "adapter_model.safetensors").open("rb") as stream:
+            metadata["initial_adapter_sha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
+        metadata["generation"] = {
+            k: job["train"][k]
+            for k in ("generations", "max_new_tokens", "temperature", "policy_updates", "beta", "lr")
+        }
+    write_new(
+        args.report,
+        {
+            "environment": metadata,
+            "median": summary,
+            "runs": data,
+            "paired": paired_rates(data, args.baseline),
+        },
+    )
     print(json.dumps(summary, indent=2))
 
 

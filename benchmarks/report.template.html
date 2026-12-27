@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
-<title>HemaTrain · Training under interruption</title>
+<title>HemaTrain · Shared prompt training and recovery</title>
 <style>
 :root{--ink:#101f2d;--muted:#4c6072;--rule:#d1dae0;--blue:#2554bf;--teal:#007467;--coral:#f87958;--paper:#fbfcfa;--light:#edf2f4;--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
 *{box-sizing:border-box}
@@ -140,20 +140,142 @@ footer{font-size:14px;display:flex;justify-content:space-between;flex-wrap:wrap;
   .small,small{font-size:13px}
 }
 @media print{.hero,.path,.seg button{print-color-adjust:exact}.controls,nav{display:none}section,.surface{break-inside:avoid}}
+.mainStat{font:600 clamp(28px,3.2vw,38px)/1.2 var(--mono);letter-spacing:-.045em;color:var(--teal);margin:7px 0 5px}
+.pairs{padding:19px 0 4px;border-block:1px solid var(--rule)}
+.pairs .legend{margin-bottom:10px}
+.pairRow{display:grid;grid-template-columns:76px 1fr 66px 80px;gap:14px;align-items:center;padding:6px 0;font-size:14px}
+.pairRow .track{height:11px;margin:7px 0}
+.pairRow strong,.values{text-align:right;font:600 15px/1.2 var(--mono)}
+.values{font-weight:400}
+.controls select{max-width:100%}
+.metric h3{font-size:16px}
+@media(max-width:680px){
+ .pairRow{grid-template-columns:56px 1fr 48px 46px;gap:7px}
+ .pairRow strong,.values,.pairRow small{font-size:12px}
+ .pairRow .track{height:9px;margin:6px 0}
+ .pairs .legend{gap:7px 13px;font-size:13px}
+ #current .figures{gap:16px}
+ #current .metric{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:3px}
+ #current .metric small{grid-column:1 / -1}
+ #current .mainStat{font-size:23px;margin:0}
+}
 </style>
 </head>
 <body>
 <header class="wrap">
- <div class="brand"><svg aria-hidden="true" viewBox="0 0 32 32"><path fill="#2554bf" d="M1 3h8v10h14V3h8v14H9v12H1z"/><path fill="#007467" d="M23 20h8v9h-8zM12 20h8v4h-8z"/></svg>HemaTrain<span class="tag">0.1.0-rc.1</span></div>
- <nav aria-label="Sections"><a href="#links">Network</a><a href="#quality">Quality</a><a href="#speed">Throughput</a><a href="#faults">Recovery</a></nav>
+ <div class="brand"><svg aria-hidden="true" viewBox="0 0 32 32"><path fill="#2554bf" d="M1 3h8v10h14V3h8v14H9v12H1z"/><path fill="#007467" d="M23 20h8v9h-8zM12 20h8v4h-8z"/></svg>HemaTrain<span class="tag">0.1.0-rc.2</span></div>
+ <nav aria-label="Sections"><a href="#current">Paired trials</a><a href="#current-quality">Accuracy</a><a href="#links">Network</a><a href="#quality">DiLoCo</a><a href="#faults">Recovery</a></nav>
 </header>
 <main>
 <div class="hero">
  <div class="wrap">
   <div>
-   <div class="eyebrow">Training under interruption &nbsp; / &nbsp; 27 Dec 2026</div>
-   <h1>A worker failed at step 6. Training finished at 32.</h1>
-   <p>We powered off the Linux guest writing GRPO checkpoints. Blood placed the job on the surviving guest. It restored the last durable window, kept four prompts per batch and finished 1,024 committed completions.</p>
+   <div class="eyebrow">Shared prompts &nbsp; / &nbsp; RC2 · 27 Dec 2026</div>
+   <h1>Read the prompt once for four replies.</h1>
+   <p>One GRPO learner can reuse a prompt within each scoring pass. Each reply still has its own actions, probability and reward. Follow the time saved through the full update, then check the held-out answers.</p>
+  </div>
+  <figure class="path">
+   <svg viewBox="0 0 500 230" role="img" aria-label="One causal prompt branches into four separately scored completions. Gradients flow back to the shared prompt.">
+    <defs>
+     <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#304858"/></pattern>
+     <g id="input"><rect width="25" height="28" rx="5" fill="#8ce8cd"/></g>
+     <g id="output"><rect width="25" height="23" rx="5" fill="#9dc7ff"/></g>
+    </defs>
+    <rect fill="url(#dots)" width="500" height="230"/>
+    <text x="27" y="30" class="signal">PROMPT</text><text x="302" y="30">ACTIONS</text><text x="468" y="30" text-anchor="end">EOS</text>
+    <path d="M138 118H188C228 118 210 55 255 55H406M188 118C224 118 221 97 255 97H468M188 118C224 118 221 139 255 139H344M188 118C228 118 210 181 255 181H437" stroke="#76adde" stroke-width="2.6" fill="none"/>
+    <path d="M42 118H188" stroke="#8ce8cd" stroke-width="3"/>
+    <g transform="translate(28 104)"><use href="#input"/><use x="31" href="#input"/><use x="62" href="#input"/><use x="93" href="#input"/></g>
+    <circle cx="188" cy="118" r="6.8" fill="#8ce8cd"/>
+    <g transform="translate(265 43)"><use href="#output"/><use x="31" href="#output"/><use x="62" href="#output"/><use x="93" href="#output"/></g>
+    <g transform="translate(265 85)"><use href="#output"/><use x="31" href="#output"/><use x="62" href="#output"/><use x="93" href="#output"/><use x="124" href="#output"/><use x="155" href="#output"/></g>
+    <g transform="translate(265 127)"><use href="#output"/><use x="31" href="#output"/></g>
+    <g transform="translate(265 169)"><use href="#output"/><use x="31" href="#output"/><use x="62" href="#output"/><use x="93" href="#output"/><use x="124" href="#output"/></g>
+    <g fill="#ff9c7e"><circle cx="406" cy="55" r="7"/><circle cx="468" cy="97" r="7"/><circle cx="344" cy="139" r="7"/><circle cx="437" cy="181" r="7"/></g>
+    <path d="M198 164Q180 184 149 184H43M54 177L43 184L54 191" stroke="#8ce8cd" stroke-width="1.7" fill="none"/>
+    <text x="27" y="209" class="signal">Shared gradients</text>
+   </svg>
+   <figcaption><span>One policy pass · illustration</span><a href="optimization.md">How it works ↗</a></figcaption>
+  </figure>
+ </div>
+</div>
+<div class="strip"><div class="wrap"><b>Test boundary</b><span>One Apple M4 host. Linux guests and containers used CPU/Gloo. No CUDA, NCCL, RDMA or physical multi-host measurements.</span></div></div>
+<div class="wrap">
+<noscript><p>For the complete results without JavaScript, open the <a href="../benchmarks/rc2.md">measurement record</a>.</p></noscript>
+<section id="current">
+ <div class="sectionHead">
+  <div><span class="number">RC2 &nbsp; / &nbsp; LoRA · 135M · 2 CPU workers</span><h2>Does sharing pay off?</h2></div>
+  <p>Each point comes from one matched pair. The order alternates across six pairs. Use the Linux comparison to isolate the effect of sharing within RC2. Both Linux peers run on the same Mac.</p>
+ </div>
+ <div class="controls">
+  <div class="seg" role="group" aria-label="Training task" data-choice="task"><button value="grpo" aria-pressed="true">GRPO</button><button value="four" aria-pressed="false">SFT · batch 4</button><button value="eight" aria-pressed="false">SFT · batch 8</button></div>
+  <label class="small" for="against">Compare with</label><select id="against"></select>
+ </div>
+ <div class="surface" aria-live="polite">
+  <div class="chartTitle"><h3 id="pairTitle"></h3><span class="status" id="pairWins"></span></div>
+  <div class="figures" id="pairHighlights"></div>
+  <div class="pairs" id="pairPlot"></div>
+  <div class="source"><p id="pairNote" class="small"></p><a id="pairData">Raw pairs ↗</a></div>
+ </div>
+ <p class="limitation" id="pairLimits"></p>
+ <details><summary>Compare every reference, including rejected trials</summary>
+  <div class="tableWrap"><table><thead><tr><th>Task · batch</th><th>Reference</th><th>RC2 tok/s</th><th>Ref tok/s</th><th>Paired ratio</th><th>Wins</th><th>Max loss gap</th></tr></thead><tbody id="allCurrent"></tbody></table></div>
+  <p class="small">Rates are medians per arm. Ratios are medians of the six individual divisions. Every warmup and timed loss must match within the declared tolerance. A rejected comparison has no speed result.</p>
+ </details>
+ <details><summary>Include startup, checkpoints, export and held-out grading</summary>
+  <div class="controls"><label for="evalBatch">Grade each export</label><select id="evalBatch"><option value="1">One query at a time</option><option value="16">16 queries at a time</option></select></div>
+  <p class="small" id="workflowIntro"></p>
+  <div class="tableWrap"><table><thead><tr><th>Seed</th><th>First</th><th>RC2 jobs</th><th>RC2 total</th><th>RC1 jobs</th><th>RC1 total</th><th>Total ratio</th></tr></thead><tbody id="workflow"></tbody></table></div>
+  <p class="small">Job times include fresh worker startup and shutdown, 144 supervised updates, eight RL batches and both exports. Totals add setup of the two jobs and both held-out evaluations. The clock starts with staged data and a warm evaluator. Both releases use the selected grading method. The two series ran at different times on a shared machine. <a id="workflowData">Complete runs ↗</a></p>
+ </details>
+ <details><summary>Switch the order on every step</summary>
+  <p class="small">Both learners run in the same two processes. Both use identical DDP settings and already-tokenized batches. The clock covers forward, backward, clipping, optimization and reductions. Each update uses the slower worker’s time. Positions include padding in ordinary rows. The PyTorch comparison includes a different reduction schedule. The second comparison changes only the sharing switch.</p>
+  <div class="tableWrap"><table><thead><tr><th>Batch</th><th>Reference</th><th>Ordinary positions</th><th>Shared positions</th><th>Paired ratio</th><th>Wins</th></tr></thead><tbody id="cross"></tbody></table></div>
+ </details>
+ <details><summary>Trade memory for fewer FSDP weight transfers</summary>
+  <p id="shardTrade"></p>
+  <div class="tableWrap"><table><thead><tr><th>Pair</th><th>First</th><th>Retained tok/s</th><th>Default tok/s</th><th>Ratio</th></tr></thead><tbody id="shardPairs"></tbody></table></div>
+  <p class="small">Two CPU ranks on macOS. Four generations per prompt and up to eight new tokens each. Both arms share histories and take two policy updates per GRPO batch. The digests of sampled actions, masks and rewards agree throughout warmup and measurement. <a href="../benchmarks/results/rc2/sharded.json">FSDP runs ↗</a></p>
+ </details>
+ <details><summary>Compare full GRPO updates on longer prompts</summary>
+  <p id="longControl"></p>
+  <div class="tableWrap"><table><thead><tr><th>Pair</th><th>First</th><th>Shared tok/s</th><th>Ordinary tok/s</th><th>Ratio</th></tr></thead><tbody id="longPairs"></tbody></table></div>
+  <p class="small">Two CPU ranks on macOS and four completions per prompt. The timer covers sampling, rewards, frozen reference scoring and two policy updates per batch. The 48 measured completions contained only 96 valid actions. The loss and rollout checks include warmup. <a href="../benchmarks/results/rc2/long.json">Full GRPO runs ↗</a></p>
+ </details>
+ <details><summary>Measure scoring and backward on longer prompts</summary>
+  <p class="small">One CPU thread, one prompt, four sampled replies and up to 32 actions each. Reuse the exact trajectories for both paths. Compare all 460,800 adapter gradient elements. This isolated test disables the KL term and excludes reference scoring, sampling, optimization and communication. <a href="../benchmarks/results/rc2/branch.json">Teacher-forcing record ↗</a></p>
+  <div class="tableWrap"><table><thead><tr><th>Prompt tokens</th><th>Valid actions</th><th>Paired ratio</th><th>Max relative L2 error</th></tr></thead><tbody id="longPrompt"></tbody></table></div>
+ </details>
+</section>
+<section id="current-quality">
+ <div class="sectionHead">
+  <div><span class="number">RC2 &nbsp; / &nbsp; Held-out quality</span><h2>Count the correct answers.</h2></div>
+  <p>We scored 160 held-out queries from four BANKING77 categories under each of three seeds. A correct answer ends with EOS. The same 160 queries recur across seeds. Each GRPO run starts from its own supervised adapter.</p>
+ </div>
+ <div class="surface">
+  <div class="tableWrap"><table><thead><tr><th>Method</th><th>SFT · seeds 42 / 43 / 44</th><th>Sum</th><th>GRPO · same seeds</th><th>Sum</th></tr></thead><tbody id="currentScores"></tbody></table></div>
+  <div class="source"><p class="small">Ordinary and shared DDP gave the same grading outcome on all 960 evaluations. Integer gradient exchange changed some answers. Both integer codecs are experimental.</p><a href="../benchmarks/results/rc2/banking.json">Scores and NLL ↗</a></div>
+ </div>
+ <details><summary>Check all 11 worker-loss replays</summary>
+  <p class="small">In each test we killed one process after the fourth step was durable. Restarting from that step reproduced the uninterrupted adapter, optimizer, random state, cursor, loss trace and export. Each restart time covers a single failure.</p>
+  <div class="tableWrap"><table><thead><tr><th>Layout</th><th>Mode</th><th>Gradient</th><th>Sharing</th><th>Ranks</th><th>Ready in</th></tr></thead><tbody id="replayCurrent"></tbody></table></div>
+ </details>
+ <details><summary>Lose a Linux worker or the controller</summary>
+  <p class="small">Each drill used SSH containers in one Linux VM, a shared volume and the packaged worker. We removed the first peer during sharded GRPO or explicitly restarted a lost controller during SFT. Both sharded strategies kept weights gathered for decoding only. Each run finished 24 SFT updates and 12 policy batches.</p>
+  <div class="tableWrap"><table><thead><tr><th>Interruption</th><th>Layout</th><th>Phase</th><th>Ranks before / after</th><th>Restored step</th><th>Ready in</th></tr></thead><tbody id="interrupted"></tbody></table></div>
+ </details>
+ <details><summary>How much traffic do the two integer codecs save?</summary>
+  <p class="small">Separate synthetic support-ticket experiment. Each codec has its own DDP control. Both peers had a 5 Mbit/s, 20 ms egress limit. Medians over three pairs include SSH and Gloo traffic. Each arm trained for 48 updates.</p>
+  <div class="tableWrap"><table><thead><tr><th>Pair</th><th>Gradient</th><th>TX · MB</th><th>Training</th><th>Whole job</th><th>Exact / 24</th></tr></thead><tbody id="codecRuns"></tbody></table></div>
+ </details>
+</section>
+</div>
+<div class="hero">
+ <div class="wrap">
+  <div>
+   <div class="eyebrow">RC1 archive &nbsp; / &nbsp; Recovery &nbsp; / &nbsp; 27 Dec 2026</div>
+   <h2>A worker failed at step 6. Training finished at 32.</h2>
+   <p>The remaining sections show RC1 results. We powered off the Linux guest writing GRPO checkpoints. Blood placed the job on the surviving guest. It restored the last durable window, kept four prompts per batch and finished 1,024 committed completions.</p>
   </div>
   <figure class="path">
    <svg viewBox="0 0 500 243" role="img" aria-label="At step six, worker A stopped. Worker B restarted from checkpoint four and finished at step 32.">
@@ -178,9 +300,7 @@ footer{font-size:14px;display:flex;justify-content:space-between;flex-wrap:wrap;
   </figure>
  </div>
 </div>
-<div class="strip"><div class="wrap"><b>Test boundary</b><span>One Apple M4 host. Linux guests and containers used CPU/Gloo. No CUDA, NCCL, RDMA or physical multi-host measurements.</span></div></div>
 <div class="wrap">
-<noscript><p>For the complete results without JavaScript, open the <a href="../benchmarks/README.md">measurement record</a>.</p></noscript>
 <section id="links">
  <div class="sectionHead">
   <div><span class="number">01 &nbsp; / &nbsp; Communication</span><h2>What does less frequent synchronization buy?</h2></div>
@@ -307,7 +427,7 @@ footer{font-size:14px;display:flex;justify-content:space-between;flex-wrap:wrap;
 "use strict";
 const data = __MEASUREMENTS__;
 const el = id => document.getElementById(id);
-const state = {size:"smollm2", net:"limited", budget:"banking", speed:"plain"};
+const state = {task:"grpo", size:"smollm2", net:"limited", budget:"banking", speed:"plain"};
 const fmt = (n, places=1) => n.toLocaleString("en-US",{minimumFractionDigits:places,maximumFractionDigits:places});
 const link = (name, label) => '<a href="../benchmarks/results/' + name + '.json">' + label + '</a>';
 const row = cells => "<tr>" + cells.map(x => "<td>" + x + "</td>").join("") + "</tr>";
@@ -318,6 +438,78 @@ const names = {base:"Base model",ddp:"DDP · SFT",diloco:"DiLoCo · SFT",grpo:"D
 const bankTier=["base","ddp","fp16","diloco","diloco_lower","grpo","grpo_diloco"];
 const bankNames={...names,fp16:"DDP · SFT · FP16",diloco:"DiLoCo · SFT · 0.7",diloco_lower:"DiLoCo · SFT · 0.2"};
 const strategies = {ddp:"DDP",fp16:"DDP · FP16",fsdp:"FSDP",hsdp:"HSDP",diloco:"DiLoCo"};
+const now = data.current;
+const controls = {
+ grpo:[["linux-grpo","RC2 · sharing off · Linux"],["grpo-rc1","RC1 · macOS"]],
+ four:[["sft-pytorch","PyTorch DDP · macOS"],["linux-sft","RC2 · sharing off · Linux"],["sft-rc1","RC1 · macOS"],["sft-zero","DeepSpeed ZeRO-2 · macOS"],["sft-trl-ce","TRL · shared loss · macOS"],["sft-trl","TRL · standard loss · macOS"]],
+ eight:[["sft-b8-pytorch","PyTorch DDP · macOS"],["sft-b8-rc1","RC1 · macOS"]]
+};
+const study = key=>key.startsWith("linux-")?now.prefix[key.slice(6)]:now.speed[key];
+const taskLabel = key=>key==="grpo"?"GRPO · 4":key==="four"?"SFT · 4":"SFT · 8";
+function switchTask(){
+ const picker = el("against");
+ const old = picker.value;
+ picker.replaceChildren();
+ for(const [k,title] of controls[state.task]) if(!study(k).rejected) picker.add(new Option(title,k));
+ if([...picker.options].some(o=>o.value===old)) picker.value=old;
+ drawPairs();
+}
+function drawPairs(){
+ const choice=el("against"), key=choice.value, result=study(key), linux=key.startsWith("linux-");
+ const policy=state.task==="grpo", label=choice.options[choice.selectedIndex].text;
+ const ratio=v=>fmt(v,2)+"×";
+ el("pairTitle").textContent="RC2 with sharing vs "+label;
+ el("pairWins").textContent=result.wins+" / "+result.ratios.length+" faster";
+ const unit = policy?"valid action tokens/s":"target tokens/s";
+ const metric=(heading,num,caption)=>'<div class="metric"><h3>'+heading+'</h3><div class="mainStat">'+num+'</div><small>'+caption+'</small></div>';
+ el("pairHighlights").innerHTML=metric("Median paired ratio",ratio(result.median),ratio(Math.min(...result.ratios))+" to "+ratio(Math.max(...result.ratios)))+
+  metric("RC2 · "+unit,fmt(result.native,2),"Reference median "+fmt(result.reference,2))+
+  metric("Peak worker memory",fmt(result.rss[0]/1e9,2)+" GB","Reference median "+fmt(result.rss[1]/1e9,2)+" GB");
+ const max=Math.max(...result.rates.flat());
+ el("pairPlot").innerHTML='<div class="legend"><span><i class="diloco"></i>RC2 with sharing</span><span><i class="ddp"></i>Reference</span><span class="small">'+unit+'</span></div>'+
+ result.ratios.map((r,i)=>{
+   const a=result.rates[0][i], b=result.rates[1][i];
+   return '<div class="pairRow"><div>Pair '+(i+1)+'<br><small>'+(i%2?"Ref":"RC2")+' first</small></div><div>'+bar(a,max,"diloco")+bar(b,max,"ddp")+'</div><div class="values">'+fmt(a,2)+'<br>'+fmt(b,2)+'</div><strong>'+ratio(r)+'</strong></div>';
+ }).join("");
+ el("pairNote").textContent=policy?"Two warmup and six measured GRPO batches. Four completions per prompt, up to four new tokens each. Two optimizer updates per batch.":"32 warmup examples followed by 160 measured examples. Each label and the final EOS contribute to the target count.";
+ el("pairData").href="../benchmarks/results/"+result.file+".json";
+ const method=linux?"Only prefix sharing changes between the two runs. Both arms use the slower worker’s synchronized timer.":
+  key.endsWith("rc1")?"This compares whole releases. RC2 times the slower worker. RC1 reports rank zero after the final synchronous metric reduction.":"This comparison includes all differences between the training loops. Both arms time synchronized training on the same machine.";
+ el("pairLimits").textContent=method+" Startup, warmup and saving are excluded. Peak memory includes startup. "+(policy?(linux?"Every sampled token, mask and reward matched by digest.":"RC1 logged aggregate counts and rewards. A separate untimed replay checked its sampled actions against the RC2 digests."):"A shared CPU can vary in speed between trials.");
+}
+el("against").addEventListener("change",drawPairs);
+el("allCurrent").innerHTML=Object.entries(controls).flatMap(([task,items])=>items.map(([key,title])=>{
+ const r=study(key);
+ return row([taskLabel(task),link(r.file,title),...(r.rejected?["Rejected","—","—","—"]:[fmt(r.native,2),fmt(r.reference,2),fmt(r.median,2)+"×",r.wins+" / 6"]),r.gap==null?"See trials":r.gap.toExponential(2)]);
+})).join("");
+function showWorkflow(){
+ const workflow = now.workflows[el("evalBatch").value];
+ const faster = workflow.total_ratios.filter(r=>r>1).length;
+ el("workflowIntro").textContent="The median RC2 speed ratio over RC1 was "+fmt(workflow.launch_median,2)+"× for both training jobs and "+fmt(workflow.total_median,2)+"× including evaluation. RC2 finished sooner in "+faster+" of six complete runs. Each arm reproduced its expected adapter and grades. The largest change in mean target NLL from the original scores was "+workflow.nll_gap.toExponential(2)+".";
+ el("workflow").innerHTML=workflow.trials.map(([seed,first,...times],i)=>row([seed,first==="current"?"RC2":"RC1",...times.map(t=>fmt(t)+" s"),fmt(workflow.total_ratios[i],2)+"×"])).join("");
+ el("workflowData").href="../benchmarks/results/"+workflow.file+".json";
+}
+el("evalBatch").addEventListener("change",showWorkflow);
+showWorkflow();
+el("cross").innerHTML=[["PyTorch DDP",now.crossover],["RC2 · sharing off",now.sharing]].flatMap(([label,series])=>series.map((x,i)=>row([link(x.file,i===0?"4":"8"),label,fmt(x.rows,0),fmt(x.shared,0),fmt(x.median,2)+"×",x.wins+" / 6"]))).join("");
+const shard = now.sharded;
+el("shardTrade").textContent="Retaining gathered parameters during generation gave a median "+fmt(shard.median,2)+"× speed ratio. Peak worker memory rose from "+fmt(shard.rss[1]/1e9,2)+" to "+fmt(shard.rss[0]/1e9,2)+" GB. Each device must briefly fit the full gathered model on top of local shards and generation buffers.";
+el("shardPairs").innerHTML=shard.ratios.map((r,i)=>row([i+1,i%2?"Default":"Retain",fmt(shard.rates[0][i],2),fmt(shard.rates[1][i],2),fmt(r,2)+"×"])).join("");
+const longRun=now.long;
+el("longControl").textContent="Eight worked examples brought each prompt to 383–407 tokens. Sharing gave a paired median of "+fmt(longRun.median,2)+"×. Median peak worker memory changed from "+fmt(longRun.rss[1]/1e9,2)+" GB to "+fmt(longRun.rss[0]/1e9,2)+" GB.";
+el("longPairs").innerHTML=longRun.ratios.map((r,i)=>row([i+1,i%2?"Ordinary":"Shared",fmt(longRun.rates[0][i],2),fmt(longRun.rates[1][i],2),fmt(r,2)+"×"])).join("");
+el("longPrompt").innerHTML=now.branch.map(([width,tokens,gain,error])=>row([fmt(width,0),tokens,fmt(gain,2)+"×",error.toExponential(2)])).join("");
+el("currentScores").innerHTML=[["Ordinary DDP","ddp","grpo"],["Shared histories","shared","grpo_shared"],["12-bit gradients","int12","grpo_int12"],["8-bit gradients","int8","grpo_int8"]].map(([name,sft,grpo])=>{
+ const grades=k=>[42,43,44].map(seed=>now.quality[seed][k][0]);
+ return row([name,...[sft,grpo].flatMap(k=>[grades(k).join(" / "),grades(k).reduce((n,m)=>n+m)+" / 480"])]);
+}).join("");
+el("replayCurrent").innerHTML=now.replays.map(([file,layout,mode,codec,on,ranks,secs])=>row([link(file,strategies[layout]),mode.toUpperCase(),codec==="none"?"FP32":codec.toUpperCase(),on?"On":"Off",ranks,fmt(secs,2)+" s"])).join("");
+el("interrupted").innerHTML=now.drills.map(([file,layout,phase,before,after,step,t])=>row([link(file,layout==="ddp"?"Controller":layout==="hsdp"?"Worker · spare":"Worker · shrink"),strategies[layout],phase.toUpperCase(),before+" / "+after,step,fmt(t,2)+" s"])).join("");
+el("codecRuns").innerHTML=["int12","int8"].flatMap(codec=>["ddp",codec].map(k=>{
+ const r=now.codecs[codec][k][0];
+ return row([link("rc2/linux-"+codec,codec.toUpperCase()),k==="ddp"?"FP32":k.toUpperCase(),fmt(r.tx_bytes/1e6),fmt(r.training_seconds)+" s",fmt(r.elapsed_seconds)+" s",r.exact_with_eos]);
+})).join("");
+switchTask();
 function network(){
  const name = state.size+"-"+state.net;
  const values = data.network[name], trial = Number(el("trial").value);
@@ -393,7 +585,7 @@ for(const group of document.querySelectorAll("[data-choice]")){
   if(!e.target.matches("button")) return;
   state[key]=e.target.value;
   for(const b of group.querySelectorAll("button")) b.setAttribute("aria-pressed",String(b===e.target));
-  if(key==="budget") quality(); else if(key==="speed") speed(); else network();
+  if(key==="task") switchTask(); else if(key==="budget") quality(); else if(key==="speed") speed(); else network();
  });
 }
 el("trial").addEventListener("change",network);

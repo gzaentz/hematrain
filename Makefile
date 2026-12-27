@@ -42,6 +42,7 @@ recover: build
 	$(PYTHON) -m tools.recovery --strategy fsdp --async-checkpoint --report "$(RECEIPTS)/replay-fsdp.json"
 	$(PYTHON) -m tools.recovery --strategy hsdp --async-checkpoint --report "$(RECEIPTS)/replay-hsdp.json"
 	$(PYTHON) -m tools.recovery --strategy diloco --report "$(RECEIPTS)/replay-diloco.json"
+	$(PYTHON) -m tools.recovery --prefix-sharing --compression int12 --async-checkpoint --report "$(RECEIPTS)/replay-int12.json"
 
 bench: build
 	mkdir -p "$(dir $(BENCH_REPORT))"
@@ -58,6 +59,8 @@ verify: test demo parity recover
 	$(PYTHON) -m tools.recovery --job examples/grpo.json --fp16 --async-checkpoint --report "$(RECEIPTS)/replay-fp16-grpo.json"
 	$(PYTHON) -m tools.diloco_parity --grpo --report "$(RECEIPTS)/grpo-diloco-parity.json"
 	$(PYTHON) -m tools.recovery --job examples/grpo.json --strategy diloco --async-checkpoint --report "$(RECEIPTS)/replay-diloco-grpo.json"
+	$(PYTHON) -m tools.recovery --job examples/grpo.json --compression int8 --prefix-sharing --async-checkpoint --report "$(RECEIPTS)/replay-int8-grpo.json"
+	$(PYTHON) -m tools.recovery --job examples/grpo.json --strategy fsdp --prefix-sharing --retain-rollout-weights --async-checkpoint --report "$(RECEIPTS)/replay-fsdp-grpo.json"
 
 package:
 	SOURCE_DATE_EPOCH="$(SOURCE_DATE_EPOCH)" uv build --sdist --wheel

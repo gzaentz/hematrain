@@ -124,7 +124,10 @@ Shard paths must be relative and cannot contain symlinks or parent traversal.
 Directory-relative opens anchored to the root reject symlink components and
 nonregular files. The root path and its ancestors must be trusted. The reader
 checks file identity, size and timestamps before and after reads to catch
-ordinary modifications. Keep shards immutable during training. These checks do
+ordinary modifications. If only the metadata change time moves, the reader
+reopens the anchored path and checks its full SHA-256 against the original
+digest before accepting another record. This also catches a same-size edit
+whose modification time was restored. Keep shards immutable during training. These checks do
 not provide OS isolation or protect against a privileged writer. Platforms
 without the required POSIX open flags are rejected.
 

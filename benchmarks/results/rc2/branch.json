@@ -1,0 +1,184 @@
+{
+  "snapshot": "HuggingFaceTB/SmolLM2-135M-Instruct",
+  "revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+  "initial_adapter_sha256": "962466f6adde51532e66ed3c0ebe5263c2dbe32cab4295d69d566cae1346c780",
+  "device": "cpu",
+  "threads": 1,
+  "platform": "macOS-26.6.2-arm64-arm-64bit",
+  "torch": "2.16.0",
+  "generations": 4,
+  "max_new_tokens": 32,
+  "runs": [
+    {
+      "prompt_tokens": 256,
+      "valid_tokens": 87,
+      "trajectory_sha256": "0d837f263322dde9086a34bfa35de06ddb765c874f48a38e7c17ca7971da5f3b",
+      "gradient_elements": 460800,
+      "trials": [
+        {
+          "shared_first": false,
+          "rows_seconds": 3.232273665998946,
+          "shared_seconds": 0.9286357910023071,
+          "max_logp_gap": 1.537799835205078e-05,
+          "loss_gap": 9.834766387939453e-07,
+          "relative_gradient_error": 1.3062014659226406e-05
+        },
+        {
+          "shared_first": true,
+          "rows_seconds": 2.385758625001472,
+          "shared_seconds": 0.8256145830018795,
+          "max_logp_gap": 1.537799835205078e-05,
+          "loss_gap": 9.834766387939453e-07,
+          "relative_gradient_error": 1.3062014659226406e-05
+        },
+        {
+          "shared_first": false,
+          "rows_seconds": 2.5569198750017677,
+          "shared_seconds": 0.8280095000009169,
+          "max_logp_gap": 1.537799835205078e-05,
+          "loss_gap": 9.834766387939453e-07,
+          "relative_gradient_error": 1.3062014659226406e-05
+        },
+        {
+          "shared_first": true,
+          "rows_seconds": 2.6078580419998616,
+          "shared_seconds": 0.8712147079932038,
+          "max_logp_gap": 1.537799835205078e-05,
+          "loss_gap": 9.834766387939453e-07,
+          "relative_gradient_error": 1.3062014659226406e-05
+        },
+        {
+          "shared_first": false,
+          "rows_seconds": 2.4815034170023864,
+          "shared_seconds": 0.9836137909951503,
+          "max_logp_gap": 1.537799835205078e-05,
+          "loss_gap": 9.834766387939453e-07,
+          "relative_gradient_error": 1.3062014659226406e-05
+        },
+        {
+          "shared_first": true,
+          "rows_seconds": 3.22158020799543,
+          "shared_seconds": 0.9007856669995817,
+          "max_logp_gap": 1.537799835205078e-05,
+          "loss_gap": 9.834766387939453e-07,
+          "relative_gradient_error": 1.3062014659226406e-05
+        }
+      ],
+      "paired_median": 3.0406953277225908
+    },
+    {
+      "prompt_tokens": 512,
+      "valid_tokens": 80,
+      "trajectory_sha256": "e07107aca05359244805c45d0e599ffaab8acad7cbd8abe35e80254bb7198505",
+      "gradient_elements": 460800,
+      "trials": [
+        {
+          "shared_first": false,
+          "rows_seconds": 11.278243625005416,
+          "shared_seconds": 1.7566382080040057,
+          "max_logp_gap": 2.0742416381835938e-05,
+          "loss_gap": 7.748603820800781e-07,
+          "relative_gradient_error": 1.7591502910363488e-05
+        },
+        {
+          "shared_first": true,
+          "rows_seconds": 7.7788569160038605,
+          "shared_seconds": 1.998138041002676,
+          "max_logp_gap": 2.0742416381835938e-05,
+          "loss_gap": 7.748603820800781e-07,
+          "relative_gradient_error": 1.7591502910363488e-05
+        },
+        {
+          "shared_first": false,
+          "rows_seconds": 8.21096741600195,
+          "shared_seconds": 1.8834985419962322,
+          "max_logp_gap": 2.0742416381835938e-05,
+          "loss_gap": 7.748603820800781e-07,
+          "relative_gradient_error": 1.7591502910363488e-05
+        },
+        {
+          "shared_first": true,
+          "rows_seconds": 8.621387292005238,
+          "shared_seconds": 1.8334634999991977,
+          "max_logp_gap": 2.0742416381835938e-05,
+          "loss_gap": 7.748603820800781e-07,
+          "relative_gradient_error": 1.7591502910363488e-05
+        },
+        {
+          "shared_first": false,
+          "rows_seconds": 6.54341658300109,
+          "shared_seconds": 1.4624569580046227,
+          "max_logp_gap": 2.0742416381835938e-05,
+          "loss_gap": 7.748603820800781e-07,
+          "relative_gradient_error": 1.7591502910363488e-05
+        },
+        {
+          "shared_first": true,
+          "rows_seconds": 5.673261290998198,
+          "shared_seconds": 1.5102498330015806,
+          "max_logp_gap": 2.0742416381835938e-05,
+          "loss_gap": 7.748603820800781e-07,
+          "relative_gradient_error": 1.7591502910363488e-05
+        }
+      ],
+      "paired_median": 4.416842984604408
+    },
+    {
+      "prompt_tokens": 1024,
+      "valid_tokens": 63,
+      "trajectory_sha256": "b06eeba00aba98b8ee2e96fabae1d987ca6dc4dca48a6dc7a33fae032c2d19fd",
+      "gradient_elements": 460800,
+      "trials": [
+        {
+          "shared_first": false,
+          "rows_seconds": 13.66613537500234,
+          "shared_seconds": 2.857865167003183,
+          "max_logp_gap": 1.1920928955078125e-05,
+          "loss_gap": 9.5367431640625e-07,
+          "relative_gradient_error": 3.201711660949513e-05
+        },
+        {
+          "shared_first": true,
+          "rows_seconds": 13.776362625001639,
+          "shared_seconds": 2.997892666993721,
+          "max_logp_gap": 1.1920928955078125e-05,
+          "loss_gap": 9.5367431640625e-07,
+          "relative_gradient_error": 3.201711660949513e-05
+        },
+        {
+          "shared_first": false,
+          "rows_seconds": 12.533650082994427,
+          "shared_seconds": 2.6087629169996944,
+          "max_logp_gap": 1.1920928955078125e-05,
+          "loss_gap": 9.5367431640625e-07,
+          "relative_gradient_error": 3.201711660949513e-05
+        },
+        {
+          "shared_first": true,
+          "rows_seconds": 13.239632667005935,
+          "shared_seconds": 2.722789291998197,
+          "max_logp_gap": 1.1920928955078125e-05,
+          "loss_gap": 9.5367431640625e-07,
+          "relative_gradient_error": 3.201711660949513e-05
+        },
+        {
+          "shared_first": false,
+          "rows_seconds": 12.955413667004905,
+          "shared_seconds": 2.940351333003491,
+          "max_logp_gap": 1.1920928955078125e-05,
+          "loss_gap": 9.5367431640625e-07,
+          "relative_gradient_error": 3.201711660949513e-05
+        },
+        {
+          "shared_first": true,
+          "rows_seconds": 13.931990042001416,
+          "shared_seconds": 2.725689750004676,
+          "max_logp_gap": 1.1920928955078125e-05,
+          "loss_gap": 9.5367431640625e-07,
+          "relative_gradient_error": 3.201711660949513e-05
+        }
+      ],
+      "paired_median": 4.79319022506313
+    }
+  ]
+}

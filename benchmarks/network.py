@@ -1,4 +1,4 @@
-"""Matched whole-run DDP and LoRA DiLoCo or FP16 traffic for the SSH lab.
+"""Matched whole-run DDP, compressed gradients and DiLoCo traffic for the SSH lab.
 
 The interface counters include all eth0 traffic, including SSH, Gloo and
 control traffic. Checkpoints use the lab's local shared volume. These figures
@@ -19,6 +19,7 @@ from benchmarks.pretrained import MODEL, REVISION
 _STEPS = 48
 _WINDOW = 4
 _CHECKPOINT = 16
+_CODECS = ("fp16", "int8", "int12")
 
 _TICKETS = r"""
 import json
@@ -110,7 +111,7 @@ def _spec(job, peers, strategy, run_id, *, pretrained=False):
         mode="sft",
         device="cpu",
         dtype="float32",
-        strategy="ddp" if strategy == "fp16" else strategy,
+        strategy="ddp" if strategy in _CODECS else strategy,
         seed=42,
         lr=0.002,
         lora_rank=32,
@@ -130,8 +131,8 @@ def _spec(job, peers, strategy, run_id, *, pretrained=False):
         )
     if strategy == "diloco":
         train.update(local_steps=_WINDOW, outer_lr=0.7, outer_momentum=0.9)
-    if strategy == "fp16":
-        train.update(gradient_compression="fp16")
+    if strategy in _CODECS:
+        train.update(gradient_compression=strategy)
     return spec
 
 
@@ -174,8 +175,8 @@ def _verify(events, strategy):
         or ready[0].get("world") != 2
         or ready[0].get("attempt") != 0
         or ready[0].get("step") != 0
-        or ready[0].get("strategy") != ("ddp" if strategy == "fp16" else strategy)
-        or ready[0].get("gradient_compression", "none") != ("fp16" if strategy == "fp16" else "none")
+        or ready[0].get("strategy") != ("ddp" if strategy in _CODECS else strategy)
+        or ready[0].get("gradient_compression", "none") != (strategy if strategy in _CODECS else "none")
         or ready[0].get("global_batch") != 4
         or ready[0].get("replicas") != (2 if strategy == "diloco" else 1)
         or done[0].get("step") != _STEPS
@@ -187,6 +188,13 @@ def _verify(events, strategy):
     trainable = _number(ready[0].get("trainable"), "trainable", positive=True)
     if type(trainable) is not int:
         raise RuntimeError("invalid trainable parameter count")
+    payload = trainable * (2 if strategy == "fp16" else 4)
+    if strategy in ("int8", "int12"):
+        payload = ready[0].get("packed_gradient_bytes")
+        bits = 8 if strategy == "int8" else 12
+        minimum = (bits * trainable + 7) // 8 + 4 * ((trainable + 255) // 256)
+        if type(payload) is not int or not minimum <= payload <= 6 * trainable:
+            raise RuntimeError("invalid compressed gradient payload")
     token_windows = []
     window_tokens = 0
     for e in steps:
@@ -229,9 +237,7 @@ def _verify(events, strategy):
         "syncs": len(steps),
         # Gradient or delta tensor volume per rank/leader, excluding
         # metrics, protocol overhead, and the collective algorithm's traffic.
-        "logical_tensor_bytes_per_participant": trainable
-        * (2 if strategy == "fp16" else 4)
-        * len(steps),
+        "logical_tensor_bytes_per_participant": payload * len(steps),
     }
 
 
@@ -246,7 +252,7 @@ def compare(job, peers, execute, launch, repeats=3, *, pretrained=False, candida
         raise ValueError("repeats must be an integer between 1 and 20")
     if len(peers) != 2 or len(set(peers)) != 2:
         raise ValueError("compare requires two distinct training peers")
-    if candidate not in ("diloco", "fp16"):
+    if candidate not in ("diloco", *_CODECS):
         raise ValueError("unsupported comparison")
     rows = []
     for trial in range(repeats):
@@ -385,3 +391,59 @@ def compare(job, peers, execute, launch, repeats=3, *, pretrained=False, candida
         "median": medians,
         "runs": rows,
     }
+
+
+def prefix_study(job, peers, launch, repeats, splits, write):
+    """Isolate prefix sharing with two real SSH peers and the public fixture."""
+    import hashlib
+
+    from . import banking
+    from .fleet import race
+
+    if len(set(peers)) != 2 or repeats < 2 or repeats % 2:
+        raise ValueError("expected two training peers and balanced pairs")
+    settings = _spec(job, peers, "ddp", "initial", pretrained=True)
+    train = settings["train"]
+    train.update(steps=144, checkpoint_every=16)
+    hashes = []
+    for path, rows, count in zip(("tickets", "rollouts"), splits[:2], banking.SIZES[:2], strict=True):
+        if len(rows) != count:
+            raise ValueError("unexpected public training split")
+        text = "".join(json.dumps(r) + "\n" for r in rows)
+        hashes.append(hashlib.sha256(text.encode("utf-8")).hexdigest())
+        write(f"/shared/{path}/train.jsonl", text)
+    results = dict(
+        snapshot=MODEL,
+        revision=REVISION,
+        dataset="PolyAI/BANKING77",
+        dataset_revision=banking.REVISION,
+        sha256=hashes,
+        initial_sft_steps=144,
+        initial_sft_seed=train["seed"],
+    )
+    results["sft"] = race(settings, "prefix_sharing", 8, 40, repeats, launch)
+    # Warm-start both GRPO arms from one fixed adapter trained in the same lab.
+    events = launch("run", settings)
+    saved = events[-1]
+    if (
+        saved["event"] != "done"
+        or saved["step"] != 144
+        or saved["resumed_from"] != 0
+        or saved["tokens"] != 1152
+        or saved["samples"] != 576
+    ):
+        raise RuntimeError("invalid GRPO starting adapter")
+    train.update(
+        mode="grpo",
+        adapter=saved["adapter"],
+        data="/shared/rollouts",
+        output="/shared/compare-policy",
+        lr=0.00005,
+        temperature=1.25,
+        policy_updates=2,
+        beta=0.02,
+        generations=4,
+        max_new_tokens=4,
+    )
+    results["grpo"] = race(settings, "prefix_sharing", 2, 6, repeats, launch)
+    return results

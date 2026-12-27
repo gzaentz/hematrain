@@ -1,6 +1,6 @@
 # Validation and packaging
 
-HemaTrain 0.1.0-rc.1 is a private CPU-tested release candidate. The native controller runs independently of the worker wheel. The [operations guide](operations.md) covers installing a bundle. The [measurement record](../benchmarks/README.md) separates correctness, throughput, training quality, and failure tests.
+HemaTrain 0.1.0-rc.2 is a private CPU-tested release candidate. The native controller runs independently of the worker wheel. The [operations guide](operations.md) covers installing a bundle. The [measurement record](../benchmarks/README.md) separates correctness, throughput, training quality, and failure tests.
 
 ## Local release gate
 
@@ -21,7 +21,7 @@ Use a fresh directory for measurements. Existing complete example exports will b
 2. Run local two-rank Gloo all-reduce and all-gather, train the offline SFT fixture, then use its adapter for the policy job. The offline examples use real model operations on synthetic data.
 3. [Numerical parity](../tools/parity.py) compares a single worker with two-rank DDP and FSDP2 and four-rank HSDP (two replicas, two shards each). It checks every loss and adapter checkpoint from an uneven-length, multi-shard local Llama fixture. The HSDP and FSDP workers stage checkpoints asynchronously. A second pass with `--resize` stops at steps two and four, halves the rank count for the middle segment, then restores the original layout.
 4. [DiLoCo parity](../tools/diloco_parity.py) compares independent local optimizers and an outer PyTorch Nesterov optimizer at each boundary. The policy fixture generates and scores actions independently with a full-prefix reference. It checks useful reward variance and verifies the output projection against full logits.
-5. [Recovery](../tools/recovery.py) terminates a real training process with SIGKILL after a checkpoint. It compares the resumed job against an uninterrupted job, including optimizer state, RNG, cursor, loss trace, final trainable tensors and exported adapter. It covers four SFT strategies and two policy strategies. DDP has separate FP16 gradient exchange tests in both modes. A two-rank unit test checks the reduced gradient against an independent half-precision sum and verifies that overflow stops the optimizer. The exact match criterion applies to the tested CPU workload on the same layout.
+5. [Recovery](../tools/recovery.py) terminates a real training process with SIGKILL after a checkpoint. It compares the resumed job against an uninterrupted job, including optimizer state, RNG, cursor, loss trace, final trainable tensors and exported adapter. It covers four SFT strategies and three policy strategies. Separate runs exercise shared histories, integer gradients and FSDP2 weight retention during multi-token generation. DDP has separate FP16 gradient exchange tests in both modes. A two-rank unit test checks the reduced gradient against an independent half-precision sum and verifies that overflow stops the optimizer. The exact match criterion applies to the tested CPU workload on the same layout.
 
 The manual measurement scripts accept `--report PATH`. For example, `python -m tools.recovery --strategy hsdp --async-checkpoint --report runs/replay-hsdp.json`. Review the full receipts before replacing any checked-in evidence. Regenerate the [offline report](evidence.html) with `python -m benchmarks.report` after updating results.
 
@@ -39,10 +39,12 @@ docker --context "$LAB" build -t hematrain-limited:local -f tests/Limited.Docker
 mkdir -p runs
 network_trial() {
   python -m tools.network_lab --context "$LAB" --binary "$BINARY" \
-    --wheel dist/hematrain-0.1.0rc1-py3-none-any.whl "$@"
+    --wheel dist/hematrain-0.1.0rc2-py3-none-any.whl "$@"
 }
 network_trial --kill-controller --qualify --grpo --async-checkpoint --report runs/linux-controller.json
 network_trial --strategy fsdp --grpo --async-checkpoint --report runs/linux-wheel.json
+network_trial --strategy fsdp --grpo --async-checkpoint --loss-phase grpo \
+  --prefix-sharing --retain-rollout-weights --report runs/linux-retention.json
 network_trial --workers 2 --strategy hsdp --spare --qualify --grpo --report runs/linux-hsdp.json
 network_trial --workers 2 --strategy diloco --spare --qualify --grpo \
   --loss-phase grpo --async-checkpoint --report runs/linux-diloco.json
@@ -52,6 +54,8 @@ network_trial --compare 3 --compare-only --limited-image hematrain-limited:local
 ```
 
 The worker fault drills kill the first peer after a published checkpoint and check that the survivor restores at least that step. With a spare they also verify the replacement placement. `--kill-controller` stops the controller container during SFT, verifies worker shutdown and lock release on both peers, then starts the controller and explicitly relaunches the job. `--qualify` executes the alternative placements before injection. The policy phase checks prompt and completion counts and nonzero gradients. For separate kernels and a shared lock server see the [two-VM exercise](vm-lab.md). The container experiments share a kernel and a local volume.
+
+The [RC2 comparison commands](../benchmarks/README.md#reproduce-rc2) use the same lab to isolate prefix sharing and test integer communication over the shaped link. Run comparisons serially on an otherwise idle machine.
 
 ## Native binaries
 

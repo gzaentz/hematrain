@@ -77,6 +77,9 @@ class Train:
     outer_lr: float = 0.7
     outer_momentum: float = 0.9
     gradient_compression: str = "none"
+    prefix_sharing: bool = False
+    retain_rollout_weights: bool = False
+    benchmark_warmup: int = 0
 
     @classmethod
     def parse(cls, raw: dict[str, Any]) -> Train:
@@ -105,7 +108,7 @@ class Train:
             "device": ("cpu", "cuda"),
             "dtype": ("float32", "bfloat16"),
             "strategy": ("ddp", "fsdp", "hsdp", "diloco"),
-            "gradient_compression": ("none", "fp16"),
+            "gradient_compression": ("none", "fp16", "int8", "int12"),
         }.items():
             if getattr(cfg, key) not in allowed:
                 raise ValueError(f"{key} must be one of {allowed}")
@@ -123,6 +126,7 @@ class Train:
             ("max_new_tokens", 1, 1048576),
             ("policy_updates", 1, 64),
             ("local_steps", 1, 65536),
+            ("benchmark_warmup", 0, 2**31 - 1),
         ):
             integer(getattr(cfg, name), name, minimum, maximum)
         for key in ("lr", "clip", "temperature", "clip_epsilon", "beta", "outer_lr", "outer_momentum"):
@@ -134,6 +138,12 @@ class Train:
                 or (key != "beta" and v == 0)
             ):
                 raise ValueError(f"invalid {key}")
+        if cfg.benchmark_warmup and (
+            cfg.strategy == "diloco"
+            or cfg.steps < cfg.benchmark_warmup + 2
+            or cfg.checkpoint_every < cfg.steps
+        ):
+            raise ValueError("benchmark requires synchronous training, a timed step and final-only save")
         if cfg.gradient_compression != "none" and cfg.strategy != "ddp":
             raise ValueError("gradient_compression requires strategy=ddp")
         if cfg.strategy == "diloco":
@@ -155,6 +165,12 @@ class Train:
             raise ValueError("kl_reference must be initial, or base when beta is positive")
         if type(cfg.async_checkpoint) is not bool:
             raise ValueError("async_checkpoint must be a boolean")
+        if type(cfg.prefix_sharing) is not bool:
+            raise ValueError("prefix_sharing must be a boolean")
+        if type(cfg.retain_rollout_weights) is not bool or (
+            cfg.retain_rollout_weights and (cfg.mode != "grpo" or cfg.strategy not in {"fsdp", "hsdp"})
+        ):
+            raise ValueError("retain_rollout_weights is a boolean for sharded GRPO only")
         if type(cfg.activation_checkpointing) is not bool:
             raise ValueError("activation_checkpointing must be a boolean")
         if cfg.mode == "grpo" and cfg.activation_checkpointing:
@@ -172,6 +188,7 @@ class Train:
             if (self.strategy == "diloco" or k not in {"local_steps", "outer_lr", "outer_momentum"})
             # Keep the identity of existing uncompressed checkpoints.
             and not (k == "gradient_compression" and v == "none")
+            and not (k in {"prefix_sharing", "retain_rollout_weights", "benchmark_warmup"} and not v)
             and k
             not in {
                 "data",
@@ -256,6 +273,8 @@ def validate(job: dict, plan: dict) -> Train:
     ):
         raise ValueError("inconsistent placement")
     cfg = Train.parse(job["train"])
+    if cfg.gradient_compression in ("int8", "int12") and c["target_nodes"] * c["workers"] != 2:
+        raise ValueError("quantized gradient exchange requires exactly two target ranks")
     if "replica_workers" in c and cfg.strategy not in ("diloco", "hsdp"):
         raise ValueError("replica_workers is only used for diloco and hsdp")
     if any(n["host"] != "local" for n in c["nodes"]):

@@ -22,7 +22,11 @@ def test_compression_is_explicit_and_part_of_run_identity():
     for strategy in ("fsdp", "hsdp", "diloco"):
         with pytest.raises(ValueError, match="requires strategy=ddp"):
             Train.parse({**fp16, "strategy": strategy})
-    for value in (True, "bf16", "int8", 16, None):
+    assert Train.parse({**job, "gradient_compression": "int8"}).identity() == {
+        **original,
+        "gradient_compression": "int8",
+    }
+    for value in (True, "bf16", "int4", 16, None):
         with pytest.raises(ValueError, match="gradient_compression"):
             Train.parse({**job, "gradient_compression": value})
 

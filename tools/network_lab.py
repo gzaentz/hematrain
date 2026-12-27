@@ -30,6 +30,12 @@ def main():
     )
     parser.add_argument("--image", default="hematrain-lab:local")
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--prefix-sharing", action="store_true", help="enable sharing in recovery jobs")
+    parser.add_argument(
+        "--retain-rollout-weights",
+        action="store_true",
+        help="retain sharded decode weights in recovery jobs",
+    )
     parser.add_argument("--strategy", choices=["ddp", "fsdp", "hsdp", "diloco"], default="ddp")
     parser.add_argument(
         "--spare", action="store_true", help="start a replacement host instead of shrinking"
@@ -53,13 +59,25 @@ def main():
         help="power off the controller during SFT, verify worker shutdown and explicitly relaunch",
     )
     parser.add_argument("--compare", type=int, default=0, help="alternating trials against ordinary DDP")
-    parser.add_argument("--compare-with", choices=("diloco", "fp16"), default="diloco")
+    parser.add_argument(
+        "--compare-with", choices=("diloco", "fp16", "int8", "int12", "prefix"), default="diloco"
+    )
     parser.add_argument("--compare-only", action="store_true", help="end after traffic comparison")
+    parser.add_argument("--banking77", type=Path, help="public dataset for prefix comparisons")
     parser.add_argument("--model", type=Path, help="compare with the pinned local SmolLM2 snapshot")
     parser.add_argument(
         "--limited-image", help="tc helper for a 5 Mbit/s, 20 ms egress link per isolated training peer"
     )
     args = parser.parse_args()
+    if args.compare and (args.prefix_sharing or args.retain_rollout_weights):
+        parser.error("use --compare-with prefix to measure an optimization in isolation")
+    if args.retain_rollout_weights and (args.strategy not in ("fsdp", "hsdp") or not args.grpo):
+        parser.error("weight retention requires a sharded GRPO phase")
+    if args.compare_with == "prefix":
+        if not args.model or not args.banking77 or args.compare % 2 or args.limited_image:
+            parser.error("prefix needs --model, --banking77 and paired runs on the direct link")
+    elif args.banking77:
+        parser.error("--banking77 requires --compare-with prefix")
     if args.loss_phase == "grpo" and (not args.grpo or args.compare_only):
         parser.error("--loss-phase grpo requires a GRPO training phase")
     if args.kill_controller and (args.spare or args.compare or args.loss_phase != "sft"):
@@ -193,6 +211,11 @@ with open(sys.argv[1] + "/.writer", "r+") as lock:
                 run("start", control)
             elif status:
                 raise RuntimeError(f"{mode} failed with status {status}")
+        if mode == "run" and not args.compare_only:
+            ready = [row for row in events if row["event"] == "ready"]
+            for key in ("prefix_sharing", "retain_rollout_weights"):
+                if not ready or any(row[key] != job["train"].get(key, False) for row in ready):
+                    raise RuntimeError(f"unexpected {key} setting after recovery")
         if mode == "run" and job["train"]["output"].startswith("/shared/compare"):
             if not events or events[-1]["event"] != "done":
                 raise RuntimeError("benchmark failed")
@@ -302,6 +325,9 @@ with open(sys.argv[1] + "/.writer", "r+") as lock:
             async_checkpoint=args.async_checkpoint,
             timeout_seconds=90,
         )
+        if args.prefix_sharing:
+            job["train"]["prefix_sharing"] = True
+            cluster["micro_batch"] = cluster["global_batch"] // (2 * args.workers)
         if args.compare:
             from benchmarks.network import compare
 
@@ -313,11 +339,14 @@ with open(sys.argv[1] + "/.writer", "r+") as lock:
                     source = (args.model / filename).resolve(strict=True)
                     run("cp", str(source), f"{control}:/shared/snapshot/{filename}")
                 execute(control, "chmod", "-R", "a+rX", "/shared/snapshot", user="root")
-                write(
-                    control,
-                    "/shared/tickets/train.jsonl",
-                    "".join(json.dumps(x) + "\n" for x in records(0)),
-                )
+                if args.banking77:
+                    execute(control, "mkdir", "/shared/rollouts")
+                else:
+                    write(
+                        control,
+                        "/shared/tickets/train.jsonl",
+                        "".join(json.dumps(x) + "\n" for x in records(0)),
+                    )
                 run("cp", "benchmarks/pretrained.py", f"{peers[0]}:/lab/pretrained_probe.py")
                 execute(
                     peers[0],
@@ -364,6 +393,23 @@ with open(sys.argv[1] + "/.writer", "r+") as lock:
                     links.append(description)
                 results["egress_discipline"] = links
             results["worker"] = args.wheel.name if args.wheel else "source"
+            if args.compare_with == "prefix":
+                from benchmarks.compare import write_new
+                from benchmarks.network import prefix_study
+                from benchmarks.pretrained import public_splits
+
+                results["prefix"] = prefix_study(
+                    job,
+                    peers,
+                    launch,
+                    args.compare,
+                    public_splits(args.banking77),
+                    lambda path, text: write(control, path, text),
+                )
+                results.pop("probe", None)
+                if args.report:
+                    write_new(args.report, results)
+                return
             results["communication"] = compare(
                 job,
                 peers[:2],
@@ -398,6 +444,10 @@ with open(sys.argv[1] + "/.writer", "r+") as lock:
                 checkpoint_every=4,
                 timeout_seconds=90,
             )
+            if args.prefix_sharing:
+                second["train"]["prefix_sharing"] = True
+            if args.retain_rollout_weights:
+                second["train"].update(retain_rollout_weights=True, max_new_tokens=4)
             rl = launch("run", second, kill=args.loss_phase == "grpo")
             updates = {row["step"]: row for row in rl if row["event"] == "step"}
             width = second["train"].get("local_steps", 1)

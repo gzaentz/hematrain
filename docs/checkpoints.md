@@ -1,5 +1,7 @@
 # Shared-filesystem checkpoints
 
+**Upgrading from RC1.** The worker version is part of the run fingerprint. Finish or recover an existing run with its matching worker and launcher. Use the resulting verified adapter as `train.adapter` with RC2 and a new output directory. This starts a new optimizer, data cursor and random stream. Changing prefix sharing, retention or compression also requires a fresh output. Never remove a fingerprint check to reuse incompatible state.
+
 `hematrain.checkpoint` publishes atomic adapter-only checkpoints.
 The module has no process-group dependency. Use a dedicated shared POSIX
 directory with working advisory `flock`, atomic same-filesystem directory

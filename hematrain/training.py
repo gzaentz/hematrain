@@ -13,7 +13,7 @@ import sys
 import tempfile
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from importlib.metadata import version
 from pathlib import Path
 
@@ -37,7 +37,8 @@ from .distributed import (
     synchronize,
     wrap,
 )
-from .grpo import POLICY_MEANS, grpo_loss, make_rollout
+from .grpo import POLICY_MEANS, _completion_logps, grpo_objective, make_rollout
+from .measurement import Measurement
 from .model import (
     SELECTIVE_MODELS,
     _ensure_output_directory,
@@ -49,7 +50,9 @@ from .model import (
     export,
     load,
 )
+from .prefix import pack, pack_rollout
 from .progress import progressed, pulse
+from .rollout_weights import retain_for_decode
 
 
 @contextmanager
@@ -117,8 +120,6 @@ def append_metrics(root, record):
 @contextmanager
 def writer(root: Path, device, *, wait_seconds=0):
     """Hold one rank-zero lease through export. Prove the directory is shared."""
-    from contextlib import nullcontext
-
     with lease(root, wait_seconds=wait_seconds) if dist.get_rank() == 0 else nullcontext():
         dist.barrier()
         with (root / ".writer").open("r") as marker_file:
@@ -168,14 +169,18 @@ def decode_group(model, ids, mask, cache, generations):
     return logits, out.cache
 
 
-def supervised_loss(model, batch, device):
+def supervised_loss(model, batch, device, *, prefix_sharing=False):
+    targets = batch["labels"][:, 1:]
+    valid = targets.ne(-100)
+    if prefix_sharing:
+        tree = pack(batch["input_ids"], batch["attention_mask"], valid, device)
+        if tree is not None:
+            return tree.loss(model, targets[valid].to(device))
     ids = batch["input_ids"].to(device)
     mask = batch["attention_mask"].to(device)
-    targets = batch["labels"][:, 1:]
     if _selective(model):
         # Transformers 5 accepts a boolean mask before the vocabulary projection.
         # Do not allocate prompt / padding logits for completion-only tuning.
-        valid = targets.ne(-100)
         positions = F.pad(valid, (0, 1), value=False).to(device)
         logits = model(
             input_ids=ids, attention_mask=mask, use_cache=False, logits_to_keep=positions
@@ -205,21 +210,24 @@ def sft_step(model, batches, optimizer, cfg, device, *, group=None):
     # lengths. DDP/FSDP average gradients, so compensate for that division.
     tokens = torch.tensor(sum(int(b["labels"][:, 1:].ne(-100).sum()) for b in batches), device=device)
     width = dist.get_world_size(group)
-    if width > 1:
-        dist.all_reduce(tokens, group=group)
-    if not tokens.item():
-        raise ValueError("no target tokens in this update")
+    counting = dist.all_reduce(tokens, group=group, async_op=True) if width > 1 else None
     total = torch.zeros((), device=device)
     for i, batch in enumerate(batches):
         with accumulate(model, i == len(batches) - 1):
-            loss = supervised_loss(model, batch, device)
+            loss = supervised_loss(model, batch, device, prefix_sharing=cfg.prefix_sharing)
+            if i == 0:
+                if counting is not None:
+                    counting.wait()
+                if not tokens.item():
+                    raise ValueError("no target tokens in this update")
             (loss * (width / tokens)).backward()
             total += loss.detach()
             del loss
             progressed()
+    reporting = dist.all_reduce(total, group=group, async_op=True) if width > 1 else None
     norm = _update(model, optimizer, cfg.clip)
-    if width > 1:
-        dist.all_reduce(total, group=group)
+    if reporting is not None:
+        reporting.wait()
     return {"tokens": int(tokens.item()), "loss": (total / tokens).item(), "grad_norm": norm.item()}
 
 
@@ -237,41 +245,65 @@ def reference_policy(base):
             yield
 
 
-def rl_step(model, base, tokenizer, batches, optimizer, cfg, device, *, group=None):
+def rl_step(model, base, tokenizer, batches, optimizer, cfg, device, *, group=None, measurement=None):
+    replicated = cfg.strategy in ("ddp", "diloco")
+    branched = cfg.prefix_sharing and replicated
+
     def forward(ids, mask):
         return _policy(model, ids, mask, keep=cfg.max_new_tokens + 1)
 
     def decode(ids, mask, cache):
         return decode_group(model, ids, mask, cache, cfg.generations)
 
-    def reference(ids, mask):
-        with reference_policy(base):
-            return forward(ids, mask)
+    def score(rollout, tree):
+        if tree is not None:
+            return tree.logps(model, rollout)
+        if branched:
+            return model(grouped=rollout)
+        return _completion_logps(
+            forward,
+            rollout.input_ids,
+            rollout.attention_mask,
+            rollout.prompt_length,
+            rollout.temperature,
+        )
 
     start = time.perf_counter()
-    rollouts = [
-        make_rollout(
-            forward,
-            b["input_ids"].to(device),
-            b["attention_mask"].to(device),
-            b["answers"],
-            tokenizer=tokenizer,
-            num_generations=cfg.generations,
-            max_new_tokens=cfg.max_new_tokens,
-            temperature=cfg.temperature,
-            reference_forward=reference if cfg.beta else None,
-            decode_forward=decode,
-        )
-        for b in batches
-    ]
+    rollouts = []
+    for b in batches:
+        with retain_for_decode(model) if cfg.retain_rollout_weights else nullcontext():
+            rollout = make_rollout(
+                forward,
+                b["input_ids"].to(device),
+                b["attention_mask"].to(device),
+                b["answers"],
+                tokenizer=tokenizer,
+                num_generations=cfg.generations,
+                max_new_tokens=cfg.max_new_tokens,
+                temperature=cfg.temperature,
+                decode_forward=decode,
+                skip_finished=replicated and device.type == "cpu",
+            )
+        if measurement is not None:
+            measurement.observe(rollout)
+        # Preserve causal attention on accelerators and avoid a quadratic
+        # mask for long prompts. FSDP keeps one forward per scoring call.
+        use_cache = branched and (device.type == "cuda" or rollout.prompt_length >= 256)
+        tree = pack_rollout(rollout) if cfg.prefix_sharing and not use_cache else None
+        if cfg.beta:
+            with torch.no_grad(), reference_policy(base):
+                rollout.ref_logps = score(rollout, tree).masked_fill(~rollout.completion_mask, 0)
+        rollouts.append((rollout, tree))
     synchronize(device)
     elapsed = time.perf_counter() - start
     stats = {}
     for _ in range(cfg.policy_updates):
         stats.clear()
-        for i, rollout in enumerate(rollouts):
+        for i, (rollout, tree) in enumerate(rollouts):
             with accumulate(model, i == len(rollouts) - 1):
-                loss, metrics = grpo_loss(forward, rollout, beta=cfg.beta, clip_epsilon=cfg.clip_epsilon)
+                loss, metrics = grpo_objective(
+                    score(rollout, tree), rollout, beta=cfg.beta, clip_epsilon=cfg.clip_epsilon
+                )
                 (loss / len(rollouts)).backward()
                 progressed()
                 for k, v in metrics.items():
@@ -370,23 +402,20 @@ def train(cfg: Train, plan: dict, device: torch.device, *, qualify=False):
     ):
         pulse()
         base_id = base_identity(cfg)
-        ident = fingerprint_run(
-            {
-                "runtime": __version__,
-                "config": cfg.identity(),
-                "data": dataset.fingerprint,
-                "base": base_id,
-                "adapter": directory_digest(str(_export_root(Path(cfg.adapter))))
-                if cfg.adapter
-                else None,
-                "dependencies": {
-                    name: version(name)
-                    for name in ("torch", "peft", "transformers", "tokenizers", "accelerate")
-                },
-                "torch_build": str(torch.__version__),
-                "global_batch": plan["global_batch"],
-            }
-        )
+        run_inputs = {
+            "runtime": __version__,
+            "config": cfg.identity(),
+            "data": dataset.fingerprint,
+            "base": base_id,
+            "adapter": directory_digest(str(_export_root(Path(cfg.adapter)))) if cfg.adapter else None,
+            "dependencies": {
+                name: version(name)
+                for name in ("torch", "peft", "transformers", "tokenizers", "accelerate")
+            },
+            "torch_build": str(torch.__version__),
+            "global_batch": plan["global_batch"],
+        }
+        ident = fingerprint_run(run_inputs)
         agreement(ident, device, "model, job, runtime or dataset")
         store = CheckpointStore(root / "checkpoints", run_fingerprint=ident, keep_last=cfg.keep_last)
         saved = store.load_latest_or_none()
@@ -397,6 +426,8 @@ def train(cfg: Train, plan: dict, device: torch.device, *, qualify=False):
             device,
             "checkpoint",
         )
+        if initial and cfg.benchmark_warmup:
+            raise ValueError("benchmark requires a fresh output directory")
         if initial > cfg.steps:
             raise ValueError("requested fewer steps than already committed")
         pulse()
@@ -431,6 +462,18 @@ def train(cfg: Train, plan: dict, device: torch.device, *, qualify=False):
             prefetch=cfg.prefetch,
         )
         if rank == 0:
+            # Compared jobs must have identical content and optimization
+            # settings. Execution choices stay in the stricter checkpoint ID.
+            matched = {
+                k: v
+                for k, v in run_inputs["config"].items()
+                if k not in {"prefix_sharing", "retain_rollout_weights"}
+            }
+            payload = {}
+            if cfg.gradient_compression in ("int8", "int12") and world == 2:
+                from .quantized import logical_bytes
+
+                payload["packed_gradient_bytes"] = logical_bytes(params, cfg.gradient_compression)
             emit(
                 "ready",
                 attempt=plan["attempt"],
@@ -439,14 +482,23 @@ def train(cfg: Train, plan: dict, device: torch.device, *, qualify=False):
                 world=world,
                 mode=cfg.mode,
                 strategy=cfg.strategy,
+                prefix_sharing=cfg.prefix_sharing,
+                retain_rollout_weights=cfg.retain_rollout_weights,
                 gradient_compression=cfg.gradient_compression if world > 1 else "none",
                 replicas=plan["replicas"] if cfg.strategy in ("hsdp", "diloco") else 1,
                 replica_workers=plan["replica_workers"] if cfg.strategy in ("hsdp", "diloco") else world,
                 global_batch=plan["global_batch"],
                 fingerprint=ident,
+                workload=fingerprint_run({**run_inputs, "config": matched}),
                 indexer="blood" if indexer else "python",
+                device=device.type,
+                backend=dist.get_backend(),
+                accelerator=torch.cuda.get_device_name(device) if device.type == "cuda" else None,
+                dtype=cfg.dtype,
+                runtime=__version__,
                 trainable=sum(p.numel() for p in params),
                 total=sum(p.numel() for p in model.parameters()),
+                **payload,
             )
         if initial == cfg.steps and not qualify:
             path = _publish(base, saved["adapter_state"], root, initial, ident, device)
@@ -455,6 +507,7 @@ def train(cfg: Train, plan: dict, device: torch.device, *, qualify=False):
             return
         informative = saved["training_state"].get("informative_groups", 0) if saved else 0
         del saved
+        measurement = Measurement(cfg, device) if cfg.benchmark_warmup and not qualify else None
         iterator = _batch_groups(stream, cursor, plan)
         dist.barrier()
         pulse()
@@ -478,7 +531,17 @@ def train(cfg: Train, plan: dict, device: torch.device, *, qualify=False):
                         updates.append(sft_step(model, batches, optimizer, cfg, device, group=local))
                     else:
                         updates.append(
-                            rl_step(model, base, tokenizer, batches, optimizer, cfg, device, group=local)
+                            rl_step(
+                                model,
+                                base,
+                                tokenizer,
+                                batches,
+                                optimizer,
+                                cfg,
+                                device,
+                                group=local,
+                                measurement=measurement,
+                            )
                         )
                 metrics = outer.synchronize(updates) if outer else updates[0]
                 if cfg.mode == "grpo":
@@ -497,7 +560,11 @@ def train(cfg: Train, plan: dict, device: torch.device, *, qualify=False):
                 trained = time.perf_counter()
                 commit = step % cfg.checkpoint_every == 0 or step == end
                 if commit:
-                    adapter, moments = snapshot(base, None if outer else optimizer)
+                    if rank and cfg.strategy == "ddp":
+                        # Replicated DDP saves one copy. RNG still belongs to each rank.
+                        adapter, moments = None, None
+                    else:
+                        adapter, moments = snapshot(base, None if outer else optimizer)
                     if outer:
                         moments = outer.snapshot()
                     states = rng_snapshot(device)
@@ -541,6 +608,10 @@ def train(cfg: Train, plan: dict, device: torch.device, *, qualify=False):
                     )
                     emit("step", **record)
                     append_metrics(root, record)
+                if measurement is not None:
+                    measurement.boundary(step)
+                    if step == measurement.end:
+                        measurement = None
                 if commit and step != cfg.steps:
                     del adapter
         finally:

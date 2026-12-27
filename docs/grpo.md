@@ -149,6 +149,21 @@ checks actions and their log probabilities against full-prefix generation.
 The training tests also compare shared and uncached logits on left-padded
 Llama, Mistral, Qwen2 and Qwen3 fixtures as completions diverge.
 
+### Repeated histories during training
+
+The sampling cache is discarded before scoring. With `train.prefix_sharing`,
+the reference and each learner build separate, fresh histories. Short
+groups can share attention paths in a tree. For long replicated prompts,
+the learner computes one prompt per group and sends gradients through each
+use of its keys and values. The first action in each row has its own target
+even when its distribution is shared. Each row retains its own length,
+reward, old log probabilities and clipped ratio.
+
+The [optimization guide](optimization.md) covers supported model types,
+the optional FSDP2 memory tradeoff, fallback bounds and verification.
+[Independent tests](../tests/test_policy_oracle.py) compare every trainable
+gradient and two optimizer updates against full-vocabulary scoring.
+
 ## Sources
 
 - Shao et al., [DeepSeekMath, section 4.1.1, equations 3 and 4](https://arxiv.org/html/2402.03300v3)

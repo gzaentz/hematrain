@@ -1,10 +1,10 @@
 # HemaTrain
 
-**Keep the batch when a rented node disappears.**
+**Share repeated prompts and keep the global batch when a rented node disappears.**
 
 HemaTrain is a Blood-coordinated trainer for LoRA fine-tuning and grouped online RL. Give it an ordered list of hosts, the global batch, and the smallest fleet you can run. It can test the fallback layouts with real updates before training, replace a lost host with a spare, or resume on fewer workers with more gradient accumulation.
 
-**0.1.0-rc.1** · [Runbook](docs/operations.md) · [Measured results](benchmarks/README.md) · [Offline report](docs/evidence.html) · [Research](docs/research.md) · [Security](SECURITY.md)
+**0.1.0-rc.2** · [Tuning guide](docs/optimization.md) · [Runbook](docs/operations.md) · [Measured results](benchmarks/README.md) · [Offline report](docs/evidence.html) · [Research](docs/research.md) · [Security](SECURITY.md)
 
 ```text
 $ bin/hematrain drill examples/cluster-grpo.json     # condensed
@@ -16,7 +16,26 @@ attempt   workers   accumulation   global batch   hosts
 
 The offline drill needs only the native binary. The corresponding `qualify` command actually starts those layouts, runs all-reduce and all-gather, verifies shared storage, loads the model, computes a training round, gathers checkpoint state and reports memory. It discards the update. A short batch cannot guarantee that the longest sequence will fit.
 
-## What survived the tests
+## RC2 measured on two CPU workers
+
+| Fixed workload | Reference | Median paired throughput ratio | Faster pairs |
+| --- | --- | ---: | ---: |
+| [LoRA · batch four](benchmarks/results/rc2/sft-pytorch.json) | Plain PyTorch DDP | 1.28× | 6 / 6 |
+| [LoRA · batch eight](benchmarks/results/rc2/sft-b8-pytorch.json) | Plain PyTorch DDP | 1.54× | 6 / 6 |
+| [LoRA · batch four](benchmarks/results/rc2/sft-zero.json) | DeepSpeed ZeRO-2 | 1.30× | 6 / 6 |
+| [LoRA · batch four](benchmarks/results/rc2/sft-trl-ce.json) | TRL with matched cross entropy | 1.28× | 4 / 6 |
+| [GRPO · four replies per prompt](benchmarks/results/rc2/grpo-rc1.json) | HemaTrain RC1 | 3.30× | 6 / 6 |
+| [FSDP GRPO · keep weights during decoding](benchmarks/results/rc2/sharded.json) | RC2 · reshard each token | 1.71× | 4 / 4 |
+
+These are warmed training windows on **one Apple M4**, SmolLM2-135M and four BANKING77 intents. The shared histories and ordinary DDP runs gave identical [per-query grades](benchmarks/results/rc2/banking.json) across three seeds, with 436 of 480 exact answers after SFT and 444 after GRPO. Answers are short. Startup and saving are excluded here. Stock TRL missed the [loss check](benchmarks/results/rc2/sft-trl-rejected.json), so we withheld its timing. See [all batch sizes, whole-job timing, and test limits](benchmarks/rc2.md). GPU and physical multi-host performance remain unmeasured.
+
+## Share repeated prompts
+
+When many examples begin with the same system instruction, set `"prefix_sharing": true` in `train`. The learner shares causal histories within a model pass. A reused position can still receive separate gradients for different actions. Replicated GRPO also supports long prompts with a differentiable cache. For sharded GRPO, `"retain_rollout_weights": true` trades additional device memory for fewer parameter gathers during decoding. In the FSDP trial above, both arms used shared histories. Retaining weights raised median peak RSS per worker from 1.17 to 1.43 GB.
+
+Both settings are opt-in. Check [supported architectures and memory limits](docs/optimization.md). [RC2 measurements](benchmarks/rc2.md) cover supervised training, GRPO, reference trainers, traffic and held-out accuracy. **Upgrading from RC1** requires a fresh output directory and a verified adapter export. Keep the RC1 worker for any [in-place recovery](docs/checkpoints.md).
+
+## Earlier reliability and quality tests · RC1
 
 - **Power loss.** We [powered off the Linux VM writing checkpoints](docs/vm-lab.md) during GRPO at step 6. The other VM restored step 4, doubled accumulation and finished 1,024 committed completions. Restart took 93 seconds on a mount with a 90-second NFS lease.
 - **Slow links.** On a constrained 5 Mbit/s link, [DiLoCo sent 69% fewer bytes](benchmarks/README.md#3-cross-host-traffic-and-wall-time) and finished 17% sooner at the median. DDP answered 11 of 24 held-out cases correctly to DiLoCo's 5. On the unshaped link DDP finished sooner in every pair. Start with DDP.
@@ -75,6 +94,8 @@ bin/hematrain qualify examples/cluster.json
 bin/hematrain run examples/cluster.json
 ```
 
+To find out whether an extra host saves time, use the [fleet comparison](docs/optimization.md#does-another-host-save-time) with an uncompressed DDP fine-tuning job. It runs the minimum and target placements with the same global batch and reports both steady-state and full-launch speedups. Timing trials use fresh output paths and do real training.
+
 The launcher does not rent machines. SSH authenticates process startup. The PyTorch data plane requires an isolated network. A lost worker restarts the group. A lost SSH connection can remove that host from placement. If the controller dies, relaunch with the same job and shared output.
 
 ## Where Blood runs
@@ -88,4 +109,4 @@ The launcher does not rent machines. SSH authenticates process startup. The PyTo
 
 ## Evidence boundary
 
-The release tests cover CPU training on macOS and Linux, including isolated Linux SSH hosts on one physical machine. The CUDA, NCCL and RDMA paths still need hardware qualification. See the [benchmark record](benchmarks/README.md) for exact workloads, raw measurements and limitations. This release implements GRPO with colocated generation. It does not implement a PPO critic, an external rollout service, or live admission of new machines mid-step.
+The release tests cover CPU training on macOS and Linux, including isolated Linux SSH hosts on one physical machine. The CUDA, NCCL and RDMA paths still need hardware qualification. See the [benchmark record](benchmarks/rc2.md) for exact workloads, raw measurements and limitations. This release implements GRPO with colocated generation. It does not implement a PPO critic, an external rollout service, or live admission of new machines mid-step.
