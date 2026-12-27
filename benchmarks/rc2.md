@@ -95,7 +95,11 @@ Each timed arm produced the same 1,840 valid actions in 48 completions, or 38.33
 
 In a separate [four-pair comparison](results/rc2/sharded.json), two FSDP workers shared histories in both arms. We allowed up to eight new tokens instead of four. Only the retention of gathered parameters during decoding changed. The default had a median of 4.51 valid actions/s. Retention gave 7.96 actions/s, for a paired median of 1.71× and four wins. Every loss and sampled action digest matched. Peak RSS per worker rose from 1.17 to 1.43 GB. The largest and smallest paired ratios were 1.92× and 1.68×.
 
-Each device must have enough headroom for the full set of gathered weights along with shards, buffers and caches. This measurement compares two sharded configurations. It does not imply that either is faster than DDP for a model small enough to replicate.
+Full retention requires space for all gathered weights as well as shards, buffers and caches. Both arms used FSDP. DDP may be faster when the model fits on one device.
+
+In a [second trial with a 256 MiB limit](results/rc2/budgeted.json), 11 of 31 units fit, retaining 244.22 MiB. The comparison used the same jobs and sampled actions as the full-retention experiment. Relative to gathering all weights again on each token, the limited setting won four of four pairs with a median throughput ratio of **1.89×** (1.56–2.74×). The median launch ratio was **1.48×** (1.04–1.58×), including startup, saving, export and shutdown. Each run measured 198 valid actions in 96 completions. Every loss and action digest matched the control. Median peak RSS per worker rose from 853 to 1,019 MiB.
+
+The machine was heavily loaded during this second trial. Arm medians were 1.56 and 0.68 valid actions/s. The control was much slower than in the first trial. These data cannot rank partial against full retention. The budget applies only to the extra gathered weights held between tokens.
 
 ## Did it learn the same task?
 

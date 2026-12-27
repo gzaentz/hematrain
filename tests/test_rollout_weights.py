@@ -172,6 +172,22 @@ def _worker(rank, rendezvous):
         assert plan.retained_bytes == 1152  # one embedding, two blocks and head bias
         with pytest.raises(ValueError, match="another model"), retain_for_decode(model, plan):
             pytest.fail("applied another root's plan")
+
+        # FSDP2 retains padding across an uneven dim-0 split. Count actual
+        # backing storage and the collective payload, not visible elements.
+        odd = nn.Linear(5, 3)
+        fully_shard(odd, mesh=mesh, reshard_after_forward=True)
+        logical = (5 + 1) * 3 * 4
+        padded = (5 + 1) * 4 * 4
+        with pytest.raises(ValueError, match="cannot fit"):
+            plan_retention(odd, logical)
+        odd_plan = plan_retention(odd, padded)
+        counts.clear()
+        with patch.object(dist, "all_gather_single", counted), retain_for_decode(odd, odd_plan):
+            odd(torch.ones(2, 5))
+            storage = sum(p.untyped_storage().nbytes() for p in odd.parameters())
+            assert storage == odd_plan.retained_bytes == padded
+            assert counts == [padded // 2]
     finally:
         dist.destroy_process_group()
 

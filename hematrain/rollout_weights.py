@@ -5,11 +5,12 @@ from dataclasses import dataclass
 
 import torch
 from torch.distributed.fsdp import FSDPModule
+from torch.distributed.tensor import DTensor
 
 
 @dataclass(frozen=True)
 class RetentionPlan:
-    """Global logical parameter sizes in bytes, indexed in model traversal order."""
+    """Padded gathered sizes in bytes, indexed in model traversal order."""
 
     units: tuple[FSDPModule, ...]
     sizes: tuple[int, ...]
@@ -18,6 +19,17 @@ class RetentionPlan:
     @property
     def retained_bytes(self):
         return sum(self.sizes[i] for i in self.selected)
+
+
+def _gather_bytes(p):
+    # distributed.wrap uses Shard(0) or (Replicate(), Shard(0)).
+    # FSDP's gathered buffer reserves the same rows on every shard even if
+    # the last shard has fewer rows. Replicas share the same per-rank cost.
+    size = p.numel()
+    if isinstance(p, DTensor) and size:
+        shards = p.device_mesh.size(mesh_dim=p.device_mesh.ndim - 1)
+        size += (-p.size(0) % shards) * (size // p.size(0))
+    return size * p.element_size()
 
 
 def plan_retention(model, budget_bytes=0):
@@ -36,7 +48,7 @@ def plan_retention(model, budget_bytes=0):
     for i in reversed(range(len(units))):
         for p in units[i].parameters():
             if id(p) not in seen:
-                sizes[i] += p.numel() * p.element_size()
+                sizes[i] += _gather_bytes(p)
                 seen.add(id(p))
     remaining = budget_bytes or sum(sizes)
     selected = []
