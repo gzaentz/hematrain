@@ -265,7 +265,7 @@ def launch_native(command, *, env, timeout, cwd=None):
                     pass
             raise
         if child.returncode:
-            raise subprocess.CalledProcessError(child.returncode, command)
+            raise subprocess.CalledProcessError(child.returncode, command, output=output)
         return [json.loads(line) for line in output.splitlines() if line.startswith('{"event"')]
 
 

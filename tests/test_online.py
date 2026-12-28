@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from benchmarks import online
+from benchmarks import budget, online
 from hematrain.config import Train
 from hematrain.data import BatchStream, JsonlDataset
 
@@ -22,7 +22,8 @@ class Tokenizer:
         return {"input_ids": [1, int(prompt[1:]) + 3]}
 
 
-def test_online_inputs_match_the_real_rank_batches(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("seeds", "epochs"), [(online.SEEDS, 1), (budget.SEEDS, 4)])
+def test_online_inputs_match_the_real_rank_batches(tmp_path, monkeypatch, seeds, epochs):
     data = tmp_path / "train.jsonl"
     data.write_text(
         "".join(json.dumps(dict(prompt=str(i), answer=f"ticket{i}")) + "\n" for i in range(32))
@@ -30,16 +31,23 @@ def test_online_inputs_match_the_real_rank_batches(tmp_path, monkeypatch):
     monkeypatch.setattr(online, "SHARD", online.digest(data))
     tokenizer = Tokenizer()
     with JsonlDataset(tmp_path, ["train.jsonl"]) as dataset:
-        for seed in online.SEEDS:
-            cfg = Train(data=str(tmp_path), output="out", **online.settings(seed, False))
+        for seed in seeds:
+            settings = dict(online.settings(seed, False), steps=8 * epochs)
+            cfg = Train(data=str(tmp_path), output="out", **settings)
             rows = online.ordered_rows(cfg, tokenizer)
-            assert sorted(r["index"] for r in rows) == list(range(32))
+            assert len(rows) == 32 * epochs
+            for start in range(0, len(rows), 32):
+                assert sorted(r["index"] for r in rows[start : start + 32]) == list(range(32))
             stream = BatchStream(
                 dataset, tokenizer, mode="grpo", seed=seed, batch_size=2, max_length=96, prefetch=0
             )
             for rank in range(2):
-                batches = list(stream.batches(epoch=0, rank=rank, world_size=2, drop_last=True))
-                assert len(batches) == 8
+                batches = [
+                    b
+                    for epoch in range(epochs)
+                    for b in stream.batches(epoch=epoch, rank=rank, world_size=2, drop_last=True)
+                ]
+                assert len(batches) == cfg.steps
                 for step, b in enumerate(batches):
                     start = 4 * step + 2 * rank
                     part = rows[start : start + 2]

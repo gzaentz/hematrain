@@ -124,7 +124,7 @@ def read_model(path):
                 raise ValueError(f"expected {name} from {MODEL} at {REVISION}")
 
 
-def evaluate(snapshot, adapter=None, *, held_out=None, batch_size=1):
+def evaluate(snapshot, adapter=None, *, held_out=None, batch_size=1, double_weights=False):
     """Use stock Transformers and PEFT independently of the training loader."""
     import torch
     from peft import PeftModel
@@ -141,6 +141,10 @@ def evaluate(snapshot, adapter=None, *, held_out=None, batch_size=1):
     )
     if adapter is not None:
         model = PeftModel.from_pretrained(model, adapter, local_files_only=True, is_trainable=False)
+    # Preserve the same input weights, then increase evaluation precision for
+    # every example in an experiment that requests it, including generation.
+    if double_weights:
+        model.double()
     model.eval()
     return grade(
         model,

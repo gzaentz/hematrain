@@ -38,10 +38,13 @@ def check(ok, message):
         raise ValueError(f"online GRPO: {message}")
 
 
-def schedule(seed, rank):
+def schedule(seed, rank, epochs=1):
     """The native stream stripes positions, while TRL shards contiguous minibatches."""
-    perm = _Permutation(PROMPTS, seed, 0)
-    return [[perm(i + rank), perm(i + rank + 2)] for i in range(0, PROMPTS, BATCH)]
+    batches = []
+    for epoch in range(epochs):
+        perm = _Permutation(PROMPTS, seed, epoch)
+        batches.extend([perm(i + rank), perm(i + rank + 2)] for i in range(0, PROMPTS, BATCH))
+    return batches
 
 
 def ordered_rows(cfg, tokenizer):
@@ -49,7 +52,9 @@ def ordered_rows(cfg, tokenizer):
     check(digest(path) == SHARD, "unexpected rollout split")
     data = [json.loads(s) for s in path.read_text().splitlines()]
     rows = []
-    for left, right in zip(schedule(cfg.seed, 0), schedule(cfg.seed, 1), strict=True):
+    epochs, remainder = divmod(cfg.steps, STEPS)
+    check(epochs > 0 and not remainder, "expected complete policy epochs")
+    for left, right in zip(schedule(cfg.seed, 0, epochs), schedule(cfg.seed, 1, epochs), strict=True):
         for index in left + right:
             text = data[index]["prompt"]
             ids = [tokenizer.bos_token_id, *tokenizer.encode(text, add_special_tokens=False)]
@@ -72,15 +77,18 @@ def train_trl(cfg, rank):
 
     model, tokenizer = load(cfg)
     model.delete_adapter("reference")
+    began = time.perf_counter()
     agreement(replica_digest(model), torch.device("cpu"), "loaded policy tensors")
+    verification = time.perf_counter() - began
     rows = ordered_rows(cfg, tokenizer)
     trace = []
-    expected = schedule(cfg.seed, rank)
+    expected = schedule(cfg.seed, rank, cfg.steps // STEPS)
 
     def reward(prompts, completions, answer, completion_ids, index, **_):
         step = len(trace)
         check(
-            step < STEPS and index == [i for i in expected[step] for _ in range(GROUP)], "prompt order"
+            step < cfg.steps and index == [i for i in expected[step] for _ in range(GROUP)],
+            "prompt order",
         )
         check(len(prompts) == len(completion_ids) == len(completions) == 8, "partial rollout group")
         values = [score_answer(x, y) for x, y in zip(completions, answer, strict=True)]
@@ -101,7 +109,7 @@ def train_trl(cfg, rank):
         per_device_train_batch_size=8,
         gradient_accumulation_steps=1,
         steps_per_generation=1,
-        max_steps=STEPS * cfg.policy_updates,
+        max_steps=cfg.steps * cfg.policy_updates,
         num_iterations=cfg.policy_updates,
         learning_rate=cfg.lr,
         weight_decay=0.0,
@@ -148,15 +156,18 @@ def train_trl(cfg, rank):
             check(not any(p.requires_grad for p in params), "reference must be frozen")
         return tensor_digest(params)
 
+    began = time.perf_counter()
     initial = weights("default")
     check(initial == weights("ref"), "reference initialization")
     check(trainer.accelerator.num_processes == 2 and args.generation_batch_size == 16, "TRL topology")
+    verification += time.perf_counter() - began
     trainer.train()
     check(isinstance(trainer.model_wrapped, torch.nn.parallel.DistributedDataParallel), "expected DDP")
     trainer.save_model(str(output / "export"))
     dist.barrier()
+    began = time.perf_counter()
     checkpoints = []
-    for step in (8, 16):
+    for step in range(args.save_steps, args.max_steps + 1, args.save_steps):
         folder = output / f"checkpoint-{step}"
         state = json.loads((folder / "trainer_state.json").read_bytes())
         check(
@@ -167,7 +178,7 @@ def train_trl(cfg, rank):
     check(
         final != initial and initial == weights("ref"), "policy or reference did not behave as expected"
     )
-    check(len(trace) == STEPS and trainer.state.global_step == 16, "incomplete training")
+    check(len(trace) == cfg.steps and trainer.state.global_step == args.max_steps, "incomplete training")
     check(torch.get_num_threads() == 1, "thread count")
     return dict(
         trace=trace,
@@ -177,6 +188,7 @@ def train_trl(cfg, rank):
         updates=trainer.state.global_step,
         checkpoints=checkpoints,
         adapter_sha256=digest(output / "export" / "adapter_model.safetensors"),
+        verification_seconds=verification + time.perf_counter() - began,
     )
 
 
@@ -264,8 +276,13 @@ def worker(args):
 
 
 def ranks_payload(ranks):
-    check([r["rank"] for r in ranks] == [0, 1], "missing rank")
+    match_ranks(ranks)
     check_peer_digests([r["boot"] for r in ranks])
+    return dict(ranks=ranks)
+
+
+def match_ranks(ranks):
+    check([r["rank"] for r in ranks] == [0, 1], "missing rank")
     for key in (
         "initial",
         "reference",
@@ -279,7 +296,6 @@ def ranks_payload(ranks):
         "checkpoints",
     ):
         check(ranks[0][key] == ranks[1][key], f"ranks disagree on {key}")
-    return dict(ranks=ranks)
 
 
 def grade_trl(path, snapshot, held_out):
@@ -379,23 +395,44 @@ def launch(args):
 
 
 def check_pair(pair, initial, worker):
+    a, b = (pair[n] for n in ARMS)
+    ranks = b["ranks"]
+    check_peer_digests([r["boot"] for r in ranks])
+    check(
+        sorted(x["digest"] for x in a["boots"]) == sorted(r["boot"] for r in ranks)
+        and all(x["threads"] == 1 and x["source"] == worker for x in a["boots"]),
+        "boot or thread mismatch",
+    )
+    return check_training(pair, initial)
+
+
+def check_training(pair, initial, *, epochs=1):
     from .pretrained import pinned_workload
     from .remote_reference import DEPENDENCIES
     from .report import adapter_identity, check_scores
 
     seed = pair["seed"]
     a, b = (pair[n] for n in ARMS)
-    ranks = ranks_payload(b["ranks"])["ranks"]
+    ranks = b["ranks"]
+    match_ranks(ranks)
+    batches = STEPS * epochs
+    updates = batches * SETTINGS["policy_updates"]
     first = ranks[0]
     for r in ranks:
         check(
             r["parent"] == initial["adapter_sha256"] and r["versions"]["trl"] == "1.20.0",
             "initial adapter",
         )
-        check(r["updates"] == 16 and r["checkpoints"] == [8, 16], "TRL update count")
+        check(
+            r["updates"] == updates and r["checkpoints"] == list(range(8, updates + 1, 8)),
+            "TRL update count",
+        )
         check(r["initial"] == r["reference"] != r["final"], "TRL reference changed")
         check(r["adapter_sha256"] == b["adapter_sha256"], "TRL export changed")
-        check([t["prompts"] for t in r["trace"]] == schedule(seed, r["rank"]), "TRL prompt assignment")
+        check(
+            [t["prompts"] for t in r["trace"]] == schedule(seed, r["rank"], epochs),
+            "TRL prompt assignment",
+        )
         for item in r["trace"]:
             check(
                 len(item["lengths"]) == len(item["rewards"]) == 8
@@ -403,13 +440,8 @@ def check_pair(pair, initial, worker):
                 and set(item["rewards"]) <= {0, 1},
                 "TRL actions",
             )
-    check(
-        sorted(x["digest"] for x in a["boots"]) == sorted(r["boot"] for r in ranks)
-        and all(x["threads"] == 1 and x["source"] == worker for x in a["boots"]),
-        "boot or thread mismatch",
-    )
     runtime = dict(torch=first["torch"], dependencies={k: first["versions"][k] for k in DEPENDENCIES})
-    cfg = Train(data="data", model="model", output="out", **settings(seed, True))
+    cfg = Train(data="data", model="model", output="out", **dict(settings(seed, True), steps=batches))
     ident = pinned_workload(
         cfg,
         runtime,
@@ -429,8 +461,8 @@ def check_pair(pair, initial, worker):
     )
     steps = a["steps"]
     check(
-        [r["step"] for r in steps] == list(range(1, 9))
-        and [r["step"] for r in steps if r["committed"]] == [4, 8],
+        [r["step"] for r in steps] == list(range(1, batches + 1))
+        and [r["step"] for r in steps if r["committed"]] == list(range(4, batches + 1, 4)),
         "native updates",
     )
     for e in steps:
@@ -440,13 +472,14 @@ def check_pair(pair, initial, worker):
             and e["sequence_count"] == 16
             and 16 <= e["tokens"] <= 64
             and math.isfinite(e["loss"])
-            and e["cursor"] == dict(epoch=0, position=e["step"] * 4),
+            and e["cursor"]
+            == dict(epoch=(e["step"] - 1) // STEPS, position=((e["step"] - 1) % STEPS + 1) * BATCH),
             "native actions",
         )
     check(
-        a["done"]["step"] == a["manifest"]["step"] == 8
+        a["done"]["step"] == a["manifest"]["step"] == batches
         and a["done"]["resumed_from"] == 0
-        and a["done"]["samples"] == 32
+        and a["done"]["samples"] == epochs * PROMPTS
         and a["done"]["tokens"] == sum(e["tokens"] for e in steps)
         and a["manifest"]["files"]["adapter_model.safetensors"]["sha256"] == a["adapter_sha256"],
         "native export",
