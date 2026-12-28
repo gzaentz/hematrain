@@ -58,3 +58,8 @@ def test_out_of_scope_online_paths_and_seeds_are_never_used():
     assert ht.pop("output") != trl.pop("output")
     assert ht.pop("prefix_sharing") and not trl.pop("prefix_sharing")
     assert ht == trl
+    for steps in (48, 144):
+        for native in (True, False):
+            job = online.trial(42, native, "a" * 32, steps)
+            assert job["adapter"] == online.PARENTS[steps]
+            assert job["steps"] == 8

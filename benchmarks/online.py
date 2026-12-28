@@ -180,7 +180,10 @@ def train_trl(cfg, rank):
     )
 
 
-PARENT = "/mnt/ht/shared/adapter-000000000144"
+PARENTS = {
+    48: "/mnt/ht/early/adapter-000000000048",
+    144: "/mnt/ht/shared/adapter-000000000144",
+}
 ARMS = ("hematrain", "trl")
 
 
@@ -202,13 +205,13 @@ def settings(seed, native):
     )
 
 
-def trial(seed, native, run_id):
+def trial(seed, native, run_id, sft_steps=144):
     check(seed in SEEDS and len(run_id) == 32 and all(c in "0123456789abcdef" for c in run_id), "trial")
     name = "ht" if native else "trl"
     return dict(
         data="/opt/ht/grpo",
         model="/opt/ht/model",
-        adapter=PARENT,
+        adapter=PARENTS[sft_steps],
         output=f"/mnt/ht/online-{run_id}-{name}-{seed}",
         **settings(seed, native),
     )
@@ -236,7 +239,7 @@ def worker(args):
     check(tuple(args.supervised) == sources(), "controller sources differ")
     torch.set_num_threads(1)
     plan = peer_plan(args.peers, args.rank, args.port)
-    cfg = Train.parse(trial(args.seed, False, args.worker))
+    cfg = Train.parse(trial(args.seed, False, args.worker, args.sft_steps))
     check(plan is not None, "expected two guests")
     connect(cfg, plan, args.rank, 0)
     try:
@@ -310,7 +313,7 @@ def launch(args):
     read_model(args.model)
     base = directory_identity(DIGESTS)
     held = public_splits(args.banking77)[2]
-    initial = guest.grade(PARENT, args.model, held, 144, None, base)
+    initial = guest.grade(PARENTS[args.sft_steps], args.model, held, args.sft_steps, None, base)
     run_id = uuid.uuid4().hex
     data = dict(
         parent=initial,
@@ -320,13 +323,17 @@ def launch(args):
         input_sha256=SHARD,
         trials=[],
     )
+    if args.sft_steps == 48:
+        events = guest.events(args.lab, "early")
+        check(events[-1].get("adapter") == PARENTS[48], "expected the one-epoch SFT export")
+        data["supervised"] = events
     with tempfile.TemporaryDirectory() as tmp:
         spec = Path(tmp) / "job.json"
         for i, seed in enumerate(SEEDS):
             pair = dict(seed=seed, order=list(ARMS[:: 1 if i % 2 == 0 else -1]))
             for name in pair["order"]:
                 native = name == "hematrain"
-                cfg = trial(seed, native, run_id)
+                cfg = trial(seed, native, run_id, args.sft_steps)
                 if native:
                     spec.write_text(json.dumps(dict(cluster=cluster, train=cfg)))
                     started = time.perf_counter()
@@ -349,7 +356,15 @@ def launch(args):
                         args,
                         plan,
                         data["sources"],
-                        ["benchmarks.online", "--worker", run_id, "--seed", str(seed)],
+                        [
+                            "benchmarks.online",
+                            "--worker",
+                            run_id,
+                            "--seed",
+                            str(seed),
+                            "--sft-steps",
+                            str(args.sft_steps),
+                        ],
                     )
                     started = time.perf_counter()
                     result = peer_launch.collect(commands, args.timeout)
@@ -483,6 +498,7 @@ def main():
     p.add_argument("--launcher", type=Path, default=Path("bin/hematrain"))
     p.add_argument("--checkout", type=Path, default=Path("/mnt/shared"))
     p.add_argument("--timeout", type=int, default=1200)
+    p.add_argument("--sft-steps", type=int, choices=tuple(PARENTS), default=144)
     p.add_argument("--worker", help=argparse.SUPPRESS)
     p.add_argument("--seed", type=int, help=argparse.SUPPRESS)
     p.add_argument("--peers", nargs=2, help=argparse.SUPPRESS)
