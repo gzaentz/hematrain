@@ -1,14 +1,16 @@
 # Changelog
 
-## 0.1.0-rc.2 · 27 December 2026
+## 0.1.0-rc.2 · 28 December 2026
 
 Private performance candidate. The new training options default to off.
 
 - Share repeated histories in supervised training and grouped policy scoring. Preserve every supervised label, action and reward. Replicated learners can branch long prompts with a fresh differentiable cache.
 - Retain all or part of the gathered FSDP2 and hybrid-sharded weights during GRPO decoding. An optional budget in MiB selects whole units and accounts for padding on uneven shards. Reshard before changing policy or taking gradients.
+- Reduce peak Linux CPU memory for ordinary GRPO. A contiguous slice of the hidden states avoids expanding the vocabulary projection for each reply. The batched evaluator uses the same layout on Linux.
 - Overlap SFT reductions with independent computation. Reduce redundant gradient copies and rank-local DDP checkpoint work.
 - Add experimental 8-bit and 12-bit gradient exchange for two target ranks. Quantization blocks respect parameter boundaries across restarts. Evaluate accuracy before adopting either codec.
-- Compare sharing or weight retention on a provisioned fleet with synchronized timers and GRPO action checks. Measure scaling from minimum to target hosts with fixed global batch and full-launch timers. Include direct PyTorch, DeepSpeed, TRL and prior release comparisons, alternating-step controls and long-prompt gradient checks. The two-peer PyTorch comparison accepts an experimental CUDA backend.
+- Compare sharing or weight retention on a provisioned fleet with synchronized timers and GRPO action checks. Measure scaling from minimum to target hosts with fixed global batch and full-launch timers. Include direct PyTorch, DeepSpeed, TRL and prior release comparisons, alternating-step controls and long-prompt gradient checks. The [two-host PyTorch comparison](docs/optimization.md#from-one-controller) uses Blood placement, checks both Linux kernels and verifies the two worker results before saving a report. CUDA remains experimental.
+- Compare the complete LoRA and GRPO workflow over a constrained link. Report the FP16 speed ratio only if every final adapter meets the preset accuracy threshold.
 - Stop on a missing remote Python package during startup. A lost control channel after startup still triggers recovery.
 - Recheck file identity and content when metadata changes on an open shard. Reject replacements and edits.
 

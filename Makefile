@@ -1,7 +1,7 @@
 PYTHON ?= python3
 RECEIPTS ?= runs/verification
 BENCH_REPORT ?= runs/benchmark.json
-# Normalize wheel member dates to the release day, overridable by the builder.
+# Pin wheel member dates to the initial build date across release candidates.
 SOURCE_DATE_EPOCH ?= 1798329600
 BLOOD_ROOT := $(CURDIR)/.tools/blood-0.0.25
 BLOOD ?= $(if $(wildcard $(BLOOD_ROOT)/blood),$(BLOOD_ROOT)/blood,blood)

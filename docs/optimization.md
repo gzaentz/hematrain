@@ -17,6 +17,10 @@ Consider two rows that begin with the same three tokens. At that point one row p
 
 The optimization can change floating-point accumulation order. It is most likely to help with shared instructions and grouped rollouts. A dense mask can also change the selected attention kernel. Measure before committing a long run. For unsharded CPU rollouts the trainer skips forward calls once every row has stopped. It still draws inactive actions to keep the generator aligned for the next batch. Sharded workers always make the full number of decode calls.
 
+### Ordinary Linux CPU scoring
+
+On supported models RC2 gathers the requested hidden states into contiguous memory for multi-row, multi-token suffixes. This keeps the vocabulary projection from expanding across replies during ordinary policy scoring. Sampling one token at a time, dense full-sequence scoring and CUDA keep their original paths. On Linux, compare peak RSS from the `done` or `qualified` event against the host budget. Memory between steps missed a [large temporary allocation](../benchmarks/rc2.md#why-the-policy-ran-out-of-memory) in a 135M model.
+
 ## Retain weights for sharded decoding
 
 For GRPO with `fsdp` or `hsdp`, `"retain_rollout_weights": true` keeps the gathered weights on each device during one no-gradient generation microbatch. This avoids gathering the same weights for every token. All FSDP units reshard before the reference adapter is selected and before training. The default is false.

@@ -29,6 +29,8 @@ The manual measurement scripts accept `--report PATH`. For example, `python -m t
 
 Use a dedicated Docker context on a Linux kernel and a fresh path for each report. The controller and training peers run in separate Linux containers on an internal network. No ports are published, no existing SSH keys are used, and no host directory is mounted. Each run creates and removes its own network, volume and hosts. The trainer user runs unprivileged. A temporary helper for the shaped link needs network administration capability inside each disposable training peer's network namespace. It verifies the configured egress discipline before measuring.
 
+For the 135M comparisons, check the memory available after the containers start. In both 4 GiB and 6 GiB Linux VMs an earlier build fit two supervised workers but ran out of memory during GRPO. The [projection fix](../benchmarks/rc2.md#why-the-policy-ran-out-of-memory) reduced the measured one-worker peak by nearly half. The complete direct comparison used 6 GiB and three virtual CPUs. Qualify with realistic sequence lengths and group sizes. The pretrained lab uses a 300-second progress timeout. Timeouts and out-of-memory exits invalidate the series. Redirect the lab output to a log to retain measurements completed before an interruption.
+
 Build a Linux launcher for the Docker host architecture and a matching worker wheel. From the source root run the following with `LAB` naming the dedicated context and `BINARY` the Linux launcher path.
 
 ```sh
@@ -57,7 +59,7 @@ network_trial --compare 3 --compare-only --limited-image hematrain-limited:local
 
 The worker fault drills kill the first peer after a published checkpoint and check that the survivor restores at least that step. With a spare they also verify the replacement placement. `--kill-controller` stops the controller container during SFT, verifies worker shutdown and lock release on both peers, then starts the controller and explicitly relaunches the job. `--qualify` executes the alternative placements before injection. The policy phase checks prompt and completion counts and nonzero gradients. For separate kernels and a shared lock server see the [two-VM exercise](vm-lab.md). The container experiments share a kernel and a local volume.
 
-The [RC2 comparison commands](../benchmarks/README.md#reproduce-rc2) use the same lab to isolate prefix sharing and test integer communication over the shaped link. Run comparisons serially on an otherwise idle machine.
+The [RC2 comparison commands](../benchmarks/rc2.md#compare-over-the-network) use the same lab to isolate prefix sharing, compare FP16 training through independent grading and measure both integer codecs on the shaped link. Run comparisons serially on an otherwise idle machine.
 
 ## Native binaries
 
