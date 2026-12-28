@@ -4,6 +4,8 @@
 
 In the [two Linux guests](rc2.md#two-linux-guests) on one Mac, warm LoRA training ran **1.36× as fast as PyTorch DDP at batch four and 1.72× at batch eight**. From a strong adapter, [complete GRPO jobs](rc2.md#complete-online-grpo-runs) ran 4.74× as fast as TRL at the median for very short answers. From an earlier checkpoint, TRL made larger accuracy gains and neither trainer passed the score floor. See [the learning check on 347 reserved examples](rc2.md#results-on-reserved-questions). These CPU results cannot rank GPU systems.
 
+We ran [32 more GRPO jobs](rc2.md#results-at-one-and-four-passes) from the earlier checkpoint on the Mac. At the same number of passes, HemaTrain finished sooner in all 16 pairs, and TRL had higher median accuracy at each budget. With four passes against TRL’s one, HemaTrain matched or exceeded both accuracy scores and finished sooner in **3/8** seeds. The rule required at least six.
+
 ## Reproduce RC2
 
 The [RC2 instructions](rc2.md#reproduce-rc2) cover paired timing, teacher-forced gradients, accuracy and network experiments. Download and verify the pinned files using the [original staging commands](#reproduction). The [one-command DDP comparison](../docs/optimization.md#from-one-controller) runs the same public experiment on two Linux machines you control.

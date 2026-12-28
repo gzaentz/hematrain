@@ -17,6 +17,8 @@ All runs used CPUs. The Mac experiment log records the source revisions below. T
 | Two-guest controls for complete training loops | `b1411b04ea3c1505f53d572b3dd2dbb9163d11fd` |
 | One-epoch starting adapter option, same updates and sampler | `b7a738448bd627e15806536c0c92c28e56afbbb6` |
 | Independent grading on reserved questions | `a04095d06f9e05d97aa948ccf87bc2bcdb1c113d` |
+| Score probe and decision rule for comparing two training budgets | `2ea26876be164576009d21d89e46683bec7f7b1e` |
+| Four-arm comparison from the early policy on the Mac | `c678349b380cd24820f852d97d967e1c4e2eb808` |
 
 The final worker accounts for shard padding. All 272 base tensors and 120 initial adapter tensors in the early budget trial had an even first dimension on two ranks. The final SSH startup fix leaves the training code unchanged. Alternating Qwen3 trials check graded adapters and input hashes. Subsequent benchmark edits added an untimed diagnostic and preserved nonfinite values in rejected traces.
 
@@ -440,6 +442,24 @@ We fixed the four arms and decision rule in `2ea26876be164576009d21d89e46683bec7
 - Use the same CPU process count, thread limits, one local rendezvous address and fresh storage. Both systems retain all scheduled checkpoints. HemaTrain launches via Blood. The controller starts the two TRL rank processes directly with the same Python executable. Timings cover the complete jobs including validation work inside each process. Export validation and grading by the controller are outside the clock.
 - Record the time each TRL worker spends comparing initial replicas, checking the reference and saved checkpoints and preparing its result. Also count successes after subtracting both intervals from B, even when they overlap. This deliberately favors B as a sensitivity check. The primary comparison keeps the unadjusted elapsed time.
 
+### Results at one and four passes
+
+**The comparison missed the preset rule.** Four HemaTrain passes beat one TRL pass on both accuracy measures in seven of eight seeds. They finished sooner in four. Only seeds 49, 52 and 53 met all three requirements. In seed 55 HemaTrain finished sooner but answered 86 of 160 official questions correctly against TRL’s 90. Subtracting both TRL verification intervals left **3/8** successes and moved TRL’s median time to 28.61 seconds.
+
+| Job | Seconds | Exact / 160 | Exact / 347 | Balanced on 347 | Target NLL on 160 | Target NLL on 347 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Starting adapter | — | 63 | 106 | 32.01% | 0.62415 | 0.62830 |
+| A · HemaTrain, one pass | 13.08 | 71.5 | 136.5 | 42.82% | 0.58170 | 0.58921 |
+| B · TRL, one pass | 29.14 | 81 | 155 | 46.49% | 0.58385 | 0.58602 |
+| C · HemaTrain, four passes | 30.04 | 87.5 | 210.5 | 60.51% | 0.48778 | 0.45892 |
+| D · TRL, four passes | 108.43 | 94.5 | 213.5 | 62.70% | 0.48410 | 0.45514 |
+
+Each result is the median of eight jobs for that column. With eight observations the two middle counts can average to half an answer. The balanced score is the mean of the four class accuracies. Target NLL is the negative log likelihood of the target tokens, where lower is better.
+
+At the same number of passes HemaTrain finished sooner in all 16 pairs. TRL had the higher median on both accuracy measures at both stopping points. None of these 32 jobs reached the earlier floor of 144/160. Elapsed times varied widely on this shared CPU. Four passes with HemaTrain took 22.41 to 45.44 seconds against 22.29 to 38.83 for one TRL pass. These measurements cannot establish which system reaches a given quality level first.
+
+The two grading methods agreed on all 16,731 cases, including 507 for the parent. The original and double-precision parent grades matched on every question, with a target loss difference below 0.000001 on both splits. The [32 job records](results/rc2/budget.json) include every launch order, grade and per-rank TRL trace. See [how to rerun the study](#compare-two-training-budgets-from-the-same-early-adapter).
+
 ## Reproduce RC2
 
 Use the [source environment and compiler](../docs/release.md#local-release-gate). Stage the pinned snapshot, public BANKING77 files and dedicated ZeRO environment using the [download and environment commands](README.md#reproduction). Run one experiment at a time. All measurements below use one CPU thread per rank. Choose fresh filenames. Keep raw traces even when a timing comparison fails.
@@ -517,6 +537,18 @@ python -m benchmarks.policy_steps --model "$model" --adapter "$adapter" \
 ```
 
 The full workflow benchmark validates against the archived [three-seed scores](results/rc2/banking.json). All runs start a fresh two-worker training group for each stage. Independent evaluation loads the base model and exported weights with stock PEFT and Transformers. Both releases use the same evaluator within each pair. A batch of 16 sorts by length, pads on the left, scores only the two relevant output positions, and restores the original order. Both evaluation modes also run stock greedy generation on every query without its answer. The optional batching changes the order of floating-point operations. Per-query grades and adapter weight hashes must still match the original records exactly. Mean target NLL must match exactly for the scalar check and within 0.00001 for batched evaluation.
+
+### Compare two training budgets from the same early adapter
+
+Use the [verified step-48 export from the guest experiment](../docs/vm-lab.md#check-the-same-actions-and-loss-formula) and the local TRL environment. Stop other CPU workloads. Keep the same one-thread limits as above. Give [the controller](budget.py) a fresh output directory and a free local port.
+
+```sh
+python -m benchmarks.budget \
+  --model models/SmolLM2-135M-Instruct --banking77 data/banking77 \
+  --adapter runs/rc2-vm/early-adapter --out runs/rc2-budget --port 29341
+```
+
+Keep the entire directory. It includes the initial grades and hashes, launch specifications, checkpoints, exported adapters and one trace per job before and after evaluation. The controller writes `budget.json` only after validating the full set of seeds and checking that the benchmark code and environment stayed unchanged.
 
 ### Repeat with longer prompts and sharded weights
 

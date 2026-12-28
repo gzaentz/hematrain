@@ -1950,6 +1950,55 @@ def policy_control(variant="strong"):
     )
 
 
+def policy_budget():
+    """Tie the local time/quality study to the guest checkpoint and both grading sets."""
+    from . import budget
+
+    name = "rc2/budget"
+    raw = read(name)
+    env, parent = raw["environment"], raw["parent"]
+    early = read("rc2/vm-online-48")["parent"]
+    held = read("rc2/vm-holdout")["scores"]["48-parent"]
+    trl_source = read("rc2/policy")["environment"]["trl_source_sha256"]
+    require(
+        parent["manifest"] == early["manifest"]
+        and parent["adapter_sha256"] == early["adapter_sha256"]
+        # Grading uses FP64 weights here, FP32 in the original guest experiment.
+        and all(
+            parent[split]["outcomes"] == original["outcomes"]
+            and abs(parent[split]["target_nll"] - original["target_nll"]) <= ATOL
+            for split, original in (
+                ("evaluation", early["evaluation"]),
+                ("reserved", held["evaluation"]),
+            )
+        )
+        and parent["config_sha256"] == held["config_sha256"]
+        and parent["settings_sha256"]
+        == "eadb8538fa755768912f37ca1ec40755e92267d4c0f7b8ddccf2717ccb17e65b"
+        and env["hardware"] == "Apple M4"
+        and env["platform"] == "macOS-26.6.2-arm64-arm-64bit"
+        and env["python"] == "3.12.14"
+        and env["runtime"] == "0.1.0rc2"
+        and env["versions"]
+        == {**LAB_RUNTIME["dependencies"], "torch": "2.16.0", "trl": "1.20.0", "datasets": "5.2.0"}
+        and env["sources"]
+        == [RC2_WORKER, "817a20e2ea0b40f3752b577cabaf946d501b1c7a05edb5d8eccd0cd0e2c04db2"]
+        and env["launcher"] == "826db20a69a953c6a33780f8424088822d7968cc6751bb6a8ed9fc6ba5836a3e",
+        name,
+    )
+    original = read("rc2/vm-online-48")["trials"][0]["trl"]["ranks"][0]["initial"]
+    for trial in raw["trials"]:
+        for arm in ("B", "D"):
+            for rank in trial[arm]["ranks"]:
+                require(
+                    rank["initial"] == original
+                    and rank["trl_source_sha256"] == trl_source
+                    and rank["torch"] == env["versions"]["torch"],
+                    name,
+                )
+    return dict(file=name, **budget.summarize(raw))
+
+
 def current_release():
     from .actions import verify
 
@@ -1970,6 +2019,7 @@ def current_release():
         "policy": policy_control(),
         "early_scorer": policy_control("early"),
         "score_probe": policy_control("probe"),
+        "policy_budget": policy_budget(),
         "crossover": [crossover(batch) for batch in (4, 8)],
         "guest_crossover": [crossover(batch, guests=True) for batch in (4, 8)],
         "guest_reference": [

@@ -171,12 +171,27 @@ footer{font-size:14px;display:flex;justify-content:space-between;flex-wrap:wrap;
  .changeRow .deltaAxis,.changeRow>small{grid-row:2;grid-column:1 / -1}
  .changeRow .values{font-size:14px}
 }
+.budgetGrid{display:grid;grid-template-columns:1.08fr repeat(3,1fr);gap:28px;align-items:center;padding:13px 0}
+.budgetGrid small{display:block;color:var(--muted);font-size:13px}
+.budgetGrid .track{height:8px;margin-top:7px}
+.budgetGrid .values{text-align:left}
+.budgetGrid .values small{display:none}
+#budgetOutcome{margin:0 0 6px}
+#budgetNote{margin:12px 0 22px}
+@media(max-width:740px){
+ .budgetGrid{grid-template-columns:repeat(3,1fr);gap:10px}
+ .budgetGrid>div:first-child{grid-column:1 / -1}
+ .budgetGrid>div:first-child small{display:inline;margin-left:8px}
+ .budgetGrid .values small{display:block;margin-bottom:4px}
+ .budgetGrid:first-child{display:none}
+ .budgetGrid .values small{font-family:system-ui,sans-serif;font-size:12px;line-height:1.35}
+}
 </style>
 </head>
 <body>
 <header class="wrap">
  <div class="brand"><svg aria-hidden="true" viewBox="0 0 32 32"><path fill="#2554bf" d="M1 3h8v10h14V3h8v14H9v12H1z"/><path fill="#007467" d="M23 20h8v9h-8zM12 20h8v4h-8z"/></svg>HemaTrain<span class="tag">0.1.0-rc.2</span></div>
- <nav aria-label="Sections"><a href="#current">Paired trials</a><a href="#online">GRPO</a><a href="#current-quality">Accuracy</a><a href="#deployment">Scaling</a><a href="#links">Network</a><a href="#quality">DiLoCo</a><a href="#faults">Recovery</a></nav>
+ <nav aria-label="Sections"><a href="#current">Paired trials</a><a href="#online">GRPO</a><a href="#learning-time">Budgets</a><a href="#current-quality">Accuracy</a><a href="#deployment">Scaling</a><a href="#links">Network</a><a href="#quality">DiLoCo</a><a href="#faults">Recovery</a></nav>
 </header>
 <main>
 <div class="hero">
@@ -306,6 +321,23 @@ footer{font-size:14px;display:flex;justify-content:space-between;flex-wrap:wrap;
    <div class="tableWrap"><table><thead><tr><th>Seed</th><th>Trainer</th><th>Exact / 347</th><th>Class-balanced</th><th>Fixed</th><th>Lost</th><th>Target NLL</th></tr></thead><tbody id="learningTable"></tbody></table></div>
   </details>
  </div>
+</section>
+<section id="learning-time">
+ <div class="sectionHead">
+  <div><span class="number">RC2 &nbsp; / &nbsp; Training budget · two macOS workers</span><h2>Can more updates close the gap?</h2></div>
+  <p>We started every job from the weaker adapter and used eight new seeds. Both trainers get one or four passes through the same 32 prompts. Each pass generates 128 replies and takes 16 optimizer steps.</p>
+ </div>
+ <div class="surface">
+  <div class="controls"><h3>Time and accuracy after GRPO</h3><label for="budgetSeed">Show</label><select id="budgetSeed"><option value="all">Median across seeds</option></select></div>
+  <div id="budgetBars" aria-live="polite"></div>
+  <p class="small" id="budgetNote"></p>
+  <div class="annotation"><h3 id="budgetOutcome"></h3><p class="small" id="budgetRule"></p></div>
+  <div class="source"><p class="small">Each clock includes launch, training, checkpoints, export and shutdown on one M4. We graded the adapters afterward. The reserved score gives each class equal weight. The longer jobs reuse prompts. These are two stopping points on previously examined questions.</p><a href="../benchmarks/results/rc2/budget.json">All 32 runs ↗</a></div>
+ </div>
+ <details><summary>Inspect paired outcomes and target losses</summary>
+  <div class="tableWrap"><table><thead><tr><th>Seed</th><th>Order</th><th>Job</th><th>Time</th><th>Exact / 160</th><th>Exact / 347</th><th>Balanced</th><th>Official NLL</th><th>Reserved NLL</th></tr></thead><tbody id="budgetTable"></tbody></table></div>
+  <div class="source"><p class="small">Order lists the four jobs by letter. The same questions appear under every seed. NLL is the mean negative log probability of the expected tokens. Lower is better.</p><a href="../benchmarks/rc2.md#can-faster-jobs-offset-the-weaker-policys-accuracy-gap">Decision rule and precision ↗</a></div>
+ </details>
 </section>
 <section id="current-quality">
  <div class="sectionHead">
@@ -697,6 +729,38 @@ function showOnline(){
 }
 el("policyStart").addEventListener("change",showOnline);
 showOnline();
+const budget=now.policy_budget;
+const jobs={A:"HemaTrain",B:"TRL",C:"HemaTrain",D:"TRL"};
+const rounds=k=>"AB".includes(k)?1:4;
+const jobTitle=k=>k+" · "+jobs[k]+" · "+rounds(k)+(rounds(k)===1?" epoch":" epochs");
+const budgetPicker=el("budgetSeed");
+const marks=budget.rows;
+const maximumTime=Math.max(...marks.flatMap(t=>Object.keys(jobs).map(k=>t[k].seconds)));
+for(const t of marks)budgetPicker.add(new Option("Seed "+t.seed,t.seed));
+el("budgetTable").innerHTML=marks.map(t=>Array.from(t.order,k=>{
+ const u=t[k];
+ return row([t.seed,t.order,jobTitle(k),fmt(u.seconds,2)+" s",u.official,u.exact,fmt(100*u.balanced,2)+"%",fmt(u.official_nll,4),fmt(u.nll,4)]);
+}).join("")).join("");
+function showBudget(){
+ const medianView=budgetPicker.value==="all";
+ const selection=medianView?budget.medians:marks.find(t=>String(t.seed)===budgetPicker.value);
+ const heads=["Job","Time · lower","Exact out of 160","Balanced · 347"];
+ const labels=["Time","Exact","Balanced"];
+ el("budgetBars").innerHTML='<div class="budgetGrid">'+heads.map(h=>'<small>'+h+'</small>').join("")+'</div>'+
+  ["A","B","C","D"].map(k=>{
+   const u=selection[k],scale=[u.seconds/maximumTime,u.official/160,u.balanced];
+   const values=[fmt(u.seconds,2)+" s",fmt(u.official,Number.isInteger(u.official)?0:1)+"/160",fmt(u.balanced*100,2)+"%"];
+   const shade=jobs[k]==="TRL"?"ddp":"diloco";
+   return '<div class="budgetGrid"><div><b>'+k+' · '+jobs[k]+'</b><small>'+rounds(k)+(rounds(k)===1?' epoch':' epochs')+'</small></div>'+
+    values.map((s,i)=>'<div class="values"><small>'+labels[i]+'</small>'+s+'<div class="track" aria-hidden="true"><div class="fill '+shade+'" style="width:'+100*scale[i]+'%"></div></div></div>').join("")+'</div>';
+  }).join("");
+ el("budgetNote").textContent=(medianView?"Each number is a separate median.":"Seed "+selection.seed+" · launch order "+selection.order+".")+
+ " Time bars run from zero to "+fmt(maximumTime,1)+" s. Accuracy bars run from zero to 100%.";
+}
+el("budgetOutcome").textContent="Four HemaTrain epochs vs one TRL epoch · "+budget.wins+" of 8 seeds met all three conditions.";
+el("budgetRule").textContent="HemaTrain had to finish sooner and match or beat both TRL scores in at least six seeds and on the medians. The comparison "+(budget.met?"met":"missed")+" that rule. Subtracting both TRL workers’ verification times from TRL’s elapsed time gives "+budget.sensitivity+" of 8 seeds.";
+budgetPicker.addEventListener("change",showBudget);
+showBudget();
 const guest=now.guests;
 function showPrecision(){
  const key=el("slowTest").value, study=now[key], sharing=key==="compressed_sharing";

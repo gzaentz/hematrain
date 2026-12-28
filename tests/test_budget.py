@@ -3,7 +3,7 @@ from itertools import pairwise
 
 import pytest
 
-from benchmarks import budget
+from benchmarks import budget, report
 
 
 def test_every_arm_has_every_position_and_predecessor_twice():
@@ -62,3 +62,51 @@ def test_every_question_uses_the_same_grading_precision(tmp_path, monkeypatch):
 
     budget.grade(SimpleNamespace(model="model"), tmp_path, ["official"], ["other"])
     assert calls == [(["official"], 16, True), (["other"], 16, True)]
+
+
+@pytest.fixture
+def receipt(monkeypatch):
+    read = report.read
+    key = "rc2/budget"
+    raw = read(key)
+    monkeypatch.setattr(report, "read", lambda source: raw if source == key else read(source))
+    return raw
+
+
+def test_budget_binds_fixed_parent_all_launches_and_every_rank(receipt):
+    result = report.policy_budget()
+    assert len(result["rows"]) == 8 and set(result["medians"]) == set("ABCD")
+    receipt["trials"][-1]["D"]["ranks"][0]["trace"][-1]["prompts"].reverse()
+    with pytest.raises(ValueError, match="TRL prompt assignment"):
+        report.policy_budget()
+
+
+def test_budget_requires_all_seeds(receipt):
+    receipt["trials"].pop()
+    with pytest.raises(ValueError, match="budget seeds"):
+        report.policy_budget()
+
+
+def test_budget_requires_all_native_saves(receipt):
+    receipt["trials"][-1]["C"]["checkpoints"].pop()
+    with pytest.raises(ValueError, match="native saves"):
+        report.policy_budget()
+
+
+def test_budget_checks_last_epoch(receipt):
+    receipt["trials"][-1]["C"]["steps"][-1]["cursor"]["epoch"] = 0
+    with pytest.raises(ValueError, match="native actions"):
+        report.policy_budget()
+
+
+def test_budget_checks_reference_config(receipt):
+    receipt["trials"][-1]["B"]["config_sha256"] = "0" * 64
+    with pytest.raises(ValueError, match="TRL config"):
+        report.policy_budget()
+
+
+@pytest.mark.parametrize("split", ["evaluation", "reserved"])
+def test_budget_rejects_changed_parent_grade(receipt, split):
+    receipt["parent"][split]["target_nll"] += 0.1
+    with pytest.raises(ValueError, match="rc2/budget"):
+        report.policy_budget()
