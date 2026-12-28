@@ -1,6 +1,24 @@
 # HemaTrain RC2 measurements
 
-The original macOS 135M comparisons and grading runs use the worker from Git revision `e4238cedcde8c7f1ee547d7e4b8e0bb28cd4f44e`. The source for those runs can be rebuilt from that revision. The 256 MiB trial uses revision `1dd5091c52613a5ee6dc5e953a245228730d4b75`. The packaged worker also accounts for padding when shapes split unevenly. All 272 base tensors and all 120 starting adapter tensors in that trial had an even first dimension on two ranks. The Linux receipts identify the packaged worker by SHA-256. All comparisons below were run on CPU.
+All runs used CPUs. The Mac experiment log records the source revisions below. The early timing records alone cannot attest the checkout or the physical host.
+
+| Experiment | Source revision |
+| --- | --- |
+| Initial 135M comparisons and grades | `e4238cedcde8c7f1ee547d7e4b8e0bb28cd4f44e` |
+| 256 MiB retention against resharding every token | `1dd5091c52613a5ee6dc5e953a245228730d4b75` |
+| Batch-eight TRL and ZeRO-2, full versus limited retention, Qwen3 | `43223767afdfbbab0fb19a579010c622ad53e01e` |
+| TRL policy comparison | `666ef80c8468f216c90492edf3ad051c7e4455d9` |
+| Paired two-host controller and worker source checks | `950ade16ba174e66ad9f2489957fec2f90ff6dba` |
+| Worker used to diagnose the Linux memory failure | `a73ccd2d88988b60c3567d694d7998f3819e2ecb` |
+| Linux sharing comparison with per-pair logging | `6060fe207c29e209984f7def5afbdd7056d5549e` |
+| Version checks and separate-kernel measurement harness | `f4b25e64c243cabb9312f2e3ad7904bae74d8e0e` |
+| Linux CPU projection fix and worker used in the final Linux runs | `6c67dd39b0d06f07029fd8859e3dd6cf61c64d48` |
+| Shaped-link experiments with independent grading | `2bcf39efa3c1574f0a225b9f298597b72d0c3466` |
+| Two-guest controls for complete training loops | `b1411b04ea3c1505f53d572b3dd2dbb9163d11fd` |
+
+The final worker accounts for shard padding. All 272 base tensors and 120 initial adapter tensors in the early budget trial had an even first dimension on two ranks. The final SSH startup fix leaves the training code unchanged. Alternating Qwen3 trials check graded adapters and input hashes. Later edits to the TRL policy diagnostic affect only rejected traces.
+
+The memory fix changes Linux CPU scoring and batched grading. The earlier Mac measurements keep their original source and worker identifiers. The completed Linux release tests use the packaged worker with SHA-256 `41eb1b8a8633921045a46e30e584f92660c5a33c1b7722f46d272061d1072760`. The [emulated x86-64 run](results/rc2/linux-x64.json) checks installation, all-reduce, all-gather, 24 LoRA updates, 12 GRPO batches with 384 completions and reopening the final export. It contributes no timings.
 
 ## How to read the speed tests
 
@@ -10,7 +28,7 @@ The reference and candidate alternate first position. The primary comparisons re
 - **GRPO.** Both arms load the same seed-42 DDP SFT export. Two batches warm up the workers. The timer covers six more batches, including decoding, reward and reference evaluation, backward passes and 12 optimizer updates. Four prompts per batch and four generations per prompt give 96 measured completions. These are unusually short answers with a four-token cap. Reported rates count valid sampled actions once, including EOS.
 - **Timing.** [RC2](../hematrain/measurement.py) brackets the measured window with barriers, records the longest elapsed time across ranks, and includes metrics and the input pipeline. Each native run uses one extra step for a final checkpoint outside the timer. Both ordinary PyTorch and ZeRO-2 use barrier-bounded windows. RC1 exposes only rank-zero time after a synchronous post-optimizer metric reduction. Cross-release comparisons include every change to the worker. An earlier exploratory RC2 SFT timer could miss the slow worker’s last optimizer step. We discarded those timings and reran the comparisons.
 - **Memory.** Peak RSS is the largest high-water mark of any worker process, including setup. In particular, standard DDP synchronizes the initial weights, whereas HemaTrain checks materialized replica digests. RSS does not measure just activations or total machine memory.
-- **Rejection.** The [harness](compare.py) requires matched sample, token and update counts. Every loss, including warmup, must be close with relative tolerance 0.0001 and absolute tolerance 0.00001. Standard TRL missed the gate on 11 of 48 steps in the first pair, starting at step 35. Its largest absolute gap was 0.0006014. The [rejected trace](results/rc2/sft-trl-rejected.json) contains no timings. [TRL with shared loss](trl_baseline.py) uses the TRL loop with the ordinary selected-target cross entropy. Its timing does not establish a speed advantage over stock TRL.
+- **Rejection.** The [harness](compare.py) requires matched sample, token and update counts. Every loss, including warmup, must be close with relative tolerance 0.0001 and absolute tolerance 0.00001. At batch four, standard TRL missed the gate on 11 of 48 steps in the first pair, starting at step 35. Its largest absolute gap was 0.0006014. The [rejected trace](results/rc2/sft-trl-rejected.json) contains no timings. [TRL with shared loss](trl_baseline.py) uses the TRL loop with the ordinary selected-target cross entropy. Its timing does not establish a speed advantage over stock TRL.
 
 ## What got faster on one Mac
 
@@ -23,10 +41,15 @@ These measurements use one Apple M4, macOS 26.6.2, Python 3.12.14, PyTorch 2.16.
 | [SFT · 4](results/rc2/sft-zero.json) | DeepSpeed 0.20.4 ZeRO-2 | 36.99 | 28.69 | 1.30× | 1.13–1.56 | 6 / 6 | 1,153 / 1,155 |
 | [SFT · 4](results/rc2/sft-trl-ce.json) | TRL 1.20.0 with matching loss | 42.98 | 35.47 | 1.28× | 0.87–1.54 | 4 / 6 | 1,153 / 1,806 |
 | [SFT · 8](results/rc2/sft-b8-pytorch.json) | PyTorch DDP | 48.92 | 30.96 | 1.54× | 1.25–1.79 | 6 / 6 | 1,152 / 1,657 |
+| [SFT · 8](results/rc2/sft-b8-zero.json) | DeepSpeed 0.20.4 ZeRO-2 | 24.47 | 20.29 | 1.42× | 0.89–2.11 | 5 / 6 | 1,171 / 1,285 |
 | [SFT · 8](results/rc2/sft-b8-rc1.json) | HemaTrain RC1 | 37.95 | 27.28 | 1.46× | 1.08–1.62 | 6 / 6 | 1,153 / 1,205 |
 | [GRPO · 4](results/rc2/grpo-rc1.json) | HemaTrain RC1 | 37.64 | 12.26 | 3.30× | 2.73–3.77 | 6 / 6 | 1,152 / 1,593 |
 
 PyTorch already skips unneeded vocabulary projections and uses DDP bucket views. DeepSpeed uses its CPU accelerator and ZeRO-2 with a single bucket sized to fit this adapter. The separate TRL control replaces its fused head and auxiliary metrics with the same selected-target cross entropy. These comparisons use ordinary padded rows as the reference. Other implementations can use prefix sharing as well. No accelerated GPU stack was measured.
+
+**Stock TRL at batch eight.** The [first six pairs](results/rc2/sft-b8-trl.json) met the original loss tolerance across all 24 updates, with a largest absolute gap of 0.00006342. They are listed separately because of extreme timing variation. RC2 won five of six pairs with a median paired ratio of 1.99× (0.69–30.58×). Both runs did the same work, but the fourth pair measured 282.4 seconds for TRL and 9.2 for RC2. The RC2 windows in the first three pairs all took at least 189 seconds. In the last three, none exceeded 11 seconds.
+
+A [second series of six pairs](results/rc2/sft-b8-trl-repeat.json) passed the same loss check. RC2 finished the measured updates sooner in all six pairs. The median ratio was 2.83× (1.69–44.21×), including one pair that took 350.9 seconds for TRL and 7.9 for RC2. The magnitude of the difference remains unreliable. We report both series and exclude stock TRL from the speed summary.
 
 In the GRPO comparison, each measured run processed 196 valid sampled actions. RC1 did not emit action hashes during the timed runs. A [separate replay](results/rc2/actions.json) added an observer around its sampler, reproduced its original token counts and loss trajectory exactly, and matched every RC2 action, mask and reward digest. This is weaker evidence than logging the full comparison directly on both arms.
 
@@ -69,6 +92,20 @@ The full run ratios ranged from 0.981× to 1.444×. One win was just 1.002×. Th
 
 RC1 stopped at step 17 on its first attempt at pair five in the batched series. Its loader reported a shard change. Metadata had changed, and the file contents after the stop still matched the pinned hashes. There is no time for that incomplete run in the comparison. We verified the eight completed runs for pairs one through four, staged the same two inputs once before warmup, and started pairs five and six from scratch in a fresh directory. Both releases read the same files. The RC1 code remained unchanged. RC2 [rechecks the bytes](../hematrain/data.py) on a change to file status time alone.
 
+### GRPO with the TRL learner
+
+The [policy comparison](policy_steps.py) starts each pair with separate copies of the seed-42 DDP adapter, independent AdamW states and a shared frozen SmolLM2 backbone. Each step uses four prompts and samples four answers per prompt. The order alternates between steps and reverses on the next trial. We reset each rank's sampling seed to the same value in both arms for the step. Each learner generates its own tokens on its own current policy. Both use HemaTrain’s cached sampler and population-standardized advantages.
+
+TRL 1.20.0 initializes a real `GRPOTrainer`, including its frozen reference adapter and fused head. The comparison uses its reference scorer and unmodified `compute_loss` on DDP. We select sequence-normalized GRPO, token ratios, clipping at 0.2 and a KL penalty of 0.02 with bias correction disabled. Both arms take two updates on the same sampled batch. TRL computes its own entropy and clipping metrics. HemaTrain uses history sharing and its ordinary metrics. This compares two online learning steps with a common sampler. It excludes the TRL data and generation loop, tokenization, startup, checkpointing and evaluation.
+
+Each of six planned pairs has two warmup and six measured batches. The checks cover both ranks and every update, including warmup. We require matching input, action, mask, reward and advantage hashes, the same loss tolerances as SFT, maximum log-probability gap at most 0.0002 and relative adapter L2 error at most 0.001. The first mismatch ends the study and withholds all timing.
+
+All [six pairs](results/rc2/policy.json) passed. The median ratio was **4.11×** (3.53–4.64×) in wall time and **3.94×** (3.80–4.22×) in worker CPU time. We sum the slower rank's elapsed time for each step in a window. On the second clock, we sum both ranks' process CPU seconds. Both clocks favored HemaTrain on all 36 timed batches. Across those windows each arm produced 1,165 valid action tokens in 576 completions. Rewards varied within 45 of 144 groups. The six trials resampled the same 32 prompts with different seeds.
+
+The largest of 192 rank-local loss gaps was 0.00000999868, just within the absolute tolerance of 0.00001. The maximum relative L2 difference in the 460,800 trainable weights was 0.00002039. Saturated CPU scheduling and very short replies limit generalization. This test does not compare generation engines, measure time to a held-out quality target or establish an end-to-end TRL speed ratio.
+
+The [measured source](policy_steps.py) is archived at Git revision `666ef80c8468f216c90492edf3ad051c7e4455d9`, including the benchmark SHA-256 in the raw record. The subsequent change preserves nonfinite error values as strings in rejected diagnostics. The successful exercise used the same worker sources as the Linux wheel.
+
 ### Longer GRPO prompts
 
 The [full two-worker control](results/rc2/long.json) prepends eight demonstrations from the supervised training split to each of the 32 BANKING77 rollout queries. Each prompt has 383–407 tokens. After one warmup batch we time three full GRPO batches with four prompts each. Both arms use the same seed-42 SFT export, four generations per prompt, an eight-token cap, KL weight 0.02 and two optimizer updates per batch.
@@ -99,7 +136,35 @@ Full retention requires space for all gathered weights as well as shards, buffer
 
 In a [second trial with a 256 MiB limit](results/rc2/budgeted.json), 11 of 31 units fit, retaining 244.22 MiB. The comparison used the same jobs and sampled actions as the full-retention experiment. Relative to gathering all weights again on each token, the limited setting won four of four pairs with a median throughput ratio of **1.89×** (1.56–2.74×). The median launch ratio was **1.48×** (1.04–1.58×), including startup, saving, export and shutdown. Each run measured 198 valid actions in 96 completions. Every loss and action digest matched the control. Median peak RSS per worker rose from 853 to 1,019 MiB.
 
-The machine was heavily loaded during this second trial. Arm medians were 1.56 and 0.68 valid actions/s. The control was much slower than in the first trial. These data cannot rank partial against full retention. The budget applies only to the extra gathered weights held between tokens.
+The machine was heavily loaded during this second trial. Arm medians were 1.56 and 0.68 valid actions/s. The control was much slower than in the first trial. These two separate trials cannot rank partial against full retention. The budget applies only to the extra gathered weights held between tokens.
+
+We therefore ran [six direct pairs](results/rc2/full-vs-budget.json) on the same worker build. Retaining all 31 units (516.65 MiB) versus the 11 that fit the 256 MiB limit yielded a median training ratio of **1.43×** (0.90–3.60×) and a whole-launch ratio of **1.29×** (0.95–2.94×). Full retention won five pairs on each clock. Median peak RSS per worker rose from 1,093 to 1,414 MiB. All 12 runs reproduced the same action digest and losses. On this model the lower limit traded speed for memory. The speed difference varied substantially across pairs.
+
+### Does prompt order matter on a second model?
+
+We repeated the paired sharing test on the [Qwen3-0.6B snapshot](format_shift.py). This time the model writes a complete JSON object naming the intent. Targets include EOS and range from seven to ten tokens. Both conditions use the same tickets and labels. Moving the instruction changes the context and can change the task itself. Each row compares sharing on and off **within one prompt format**.
+
+Each arm trains for nine batch-eight steps with two CPU workers. The six timed steps after warmup cover 48 examples and 394 target tokens. A ninth update, checkpoint and export are included only in the launch measurement. Each format has four pairs. The number of shared microbatches counts both ranks over the six timed steps.
+
+| First in prompt | Packed microbatches | Input positions, ordinary → shared | Training ratio | Launch ratio | Exact answers, on / off |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Instruction](results/rc2/qwen-instruction.json) | 12 / 12 | 4,084 → 1,940 | 1.90× | 1.62× | 105 / 105 |
+| [Ticket](results/rc2/qwen-query.json) | 0 / 12 | 4,040 → 4,040 | 0.61× | 0.68× | 126 / 126 |
+
+The instruction-first comparison favored sharing in all four timed windows (1.73–3.30×) and all four launches (1.36–3.35×). The final adapters differed by 0.00000346 in relative L2 norm. Both models generated identical greedy answers for all 160 held-out queries by digest. The timing ranges reflect substantial changes in machine load. Timing excludes independent grading.
+
+The ticket-first batches used the ordinary forward pass in both arms. All four pairs favored disabling the sharing check. Training ratios ranged from 0.028× to 0.96×. The first measured windows took **919 versus 26 seconds** for identical model inputs. The final adapter hashes, all losses and all held-out generations matched exactly. The machine was shared and heavily loaded. We cannot attribute that difference to the cost of checking for common histories. Keep timing and model quality separate. Both formats train briefly and evaluate on the same 160 tickets, and neither accuracy is a production estimate.
+
+### Alternating Qwen updates on the same workers
+
+We repeated both formats with [one frozen Qwen3 backbone per worker](format_steps.py). Each learner has independent LoRA tensors and AdamW moments. We restore the appropriate LoRA weights before timing every update on the same pretokenized inputs. The order flips every step and reverses again on the next trial. The timer uses the longer of the two worker times for each step. Each of six paired windows covers six measured updates after two warmup updates. A ninth untimed update must reproduce every tensor in the corresponding independently graded adapter, on both ranks.
+
+| First in prompt | Paired window ratio | Range | Faster windows | Faster steps | Median process CPU ratio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Instruction](results/rc2/qwen-steps-instruction.json) | 2.05× | 1.66–2.83 | 6 / 6 | 36 / 36 | 1.92× |
+| [Ticket](results/rc2/qwen-steps-query.json) | 0.98× | 0.79–1.75 | 3 / 6 | 20 / 36 | 1.02× |
+
+For the last column, we sum CPU seconds over both worker processes for each window, including background threads, then divide the ordinary total by the shared total within each pair. This helps distinguish computation from time spent waiting to be scheduled. All 24 adapter checks matched the corresponding original export on each rank. With the instruction first, both clocks favor sharing. With the ticket first, the alternating windows had no consistent winner. These timings exclude loading, tokenization, switching LoRA weights, checkpointing and grading. The same 48 timed records appear in each repeat.
 
 ## Did it learn the same task?
 
@@ -117,6 +182,111 @@ The [raw records](results/rc2/banking.json) include the adapter hashes, per-quer
 All six ordinary DDP exports matched the RC1 adapter weight files byte for byte. Shared histories changed the weights. Each of the 960 grading outcomes across the two stages and three seeds still agreed with ordinary DDP. The largest absolute difference in mean target NLL for any paired stage was 0.000203. Equal grades can hide different wrong answers. These data do not establish quality on general SFT or RL tasks.
 
 **Recommendation.** Start with ordinary DDP. Try sharing when prompts repeat and inspect the matched runs on the actual devices. Both integer transports reduced the total number of correct answers here. Use them only after a link test and an independent validation run on the target workload.
+
+## Failure and resize checks
+
+### Killed training processes
+
+The [local release test](../docs/release.md#local-release-gate) used two or four CPU ranks on the Mac. We interrupted one worker with SIGKILL after step five, or step six for two-step DiLoCo windows. All 11 jobs restored step four and finished step 12. Their final trainable tensors, optimizer state, RNG state, data cursor, complete loss histories and exported weights matched the corresponding uninterrupted reference. From requesting the kill to the new group's `ready` event, the median was 13.19 seconds (10.35–16.77). These are individual fault injections into small synthetic jobs. They measure recovery with the same world size and a local filesystem.
+
+| Mode | Full precision and local updates | Reduced precision |
+| --- | --- | --- |
+| SFT | [DDP](results/rc2/replay-ddp.json), [FSDP](results/rc2/replay-fsdp.json), [HSDP](results/rc2/replay-hsdp.json), [DiLoCo](results/rc2/replay-diloco.json) | [FP16](results/rc2/replay-fp16.json), [12-bit with sharing](results/rc2/replay-int12.json) |
+| GRPO | [DDP](results/rc2/replay-grpo.json), [FSDP with sharing and retention](results/rc2/replay-fsdp-grpo.json), [DiLoCo](results/rc2/replay-diloco-grpo.json) | [FP16](results/rc2/replay-fp16-grpo.json), [8-bit with sharing](results/rc2/replay-int8-grpo.json) |
+
+We separately [halved and then restored the worker count](results/rc2/resize.json) during synchronous SFT. DDP and FSDP used two, one and two workers. HSDP used four, two and four. The global batch stayed at four. Across all checkpoints and strategies the largest absolute adapter error against the single-worker reference was below 0.00000038. The [fixed-size comparison](results/rc2/parity.json) uses the same uneven-length, multi-shard data. DiLoCo has different synchronization semantics, so its [SFT](results/rc2/diloco-parity.json) and [GRPO](results/rc2/grpo-diloco-parity.json) controls use independent inner optimizers and an outer Nesterov reference.
+
+In a [separate Linux ARM64 replay](results/rc2/linux-replay.json), two ranks trained SmolLM2-135M from the same public step-144 adapter as the memory diagnostic. We killed one process after batch five with batch four durable. The launcher restarted the same layout in 4.34 seconds. All 12 GRPO losses, 120 trainable tensors, optimizer state, RNG, data cursor and final export exactly matched a clean run.
+
+### Forced container loss with the packaged worker
+
+We used separate SSH containers in one ARM64 Linux VM, a shared volume, asynchronous checkpoints and a small model. Every run finished all 24 supervised steps and 12 policy batches. The first two drills retained gathered weights during generation. Each interval starts immediately before requesting the container kill and ends at the next worker `ready` event. These are individual observations and exclude the time to repeat lost work.
+
+| Interrupted component | Phase | Ranks before → after | Last observed step / durable | Restored | Ready in |
+| --- | --- | ---: | ---: | ---: | ---: |
+| [FSDP writer](results/rc2/linux-retention.json) | GRPO | 2 → 1 | 5 / 4 | 4 | 3.61 s |
+| [Hybrid-sharding writer, spare available](results/rc2/linux-hybrid.json) | GRPO | 4 → 4 | 5 / 4 | 4 | 4.85 s |
+| [DDP controller](results/rc2/linux-controller.json) | SFT | 2 → 2 | 7 / 4 | 8 | 2.85 s |
+
+Blood automatically replaced the lost worker host or shrank the group. With one remaining rank, accumulation doubled and the global batch stayed at four. Controller loss required **explicit relaunch**. The lab verified both peer processes had stopped and the writer lock was free by 0.28 seconds, then restarted the controller. The last progress event observed when the kill was requested is a lower bound. The controller run had already committed a later checkpoint by the time the workers stopped. The [fault procedure](../docs/release.md#isolated-linux-network-lab) includes the checks for abandoned writers and every replayed batch.
+
+### Linux timing protocol
+
+We excluded [three incomplete series](results/rc2/linux-interrupted.json) from the comparisons. The Mac was heavily shared. We kept every observed SFT window in launch order, including one that never cleared validation.
+
+- With five virtual CPUs, 8 GiB and the small-model lab's 90-second watchdog, the fourth SFT run printed a final result and then timed out. Only the first pair cleared validation (0.68×). Across the four launches, 49 active steps took between 249 and 1,275 seconds.
+- With three virtual CPUs, 4 GiB and the ordinary 300-second pretrained timeout, all six SFT pairs cleared validation. Sharing won two of six, with a median ratio of 0.96× and a range of 0.63–2.30×. The kernel killed a worker for lack of memory during the second GRPO launch.
+- With the same three virtual CPUs and a 6 GiB VM, all six SFT pairs cleared validation again. Sharing won five of six (median 1.25×, range 0.68–3.96×). The first shared policy run finished and the ordinary policy ran out of memory. We kept every verified pair, including both timing windows and the full loss traces, in the interruption record.
+
+### Why the policy ran out of memory
+
+A [one-worker diagnostic](results/rc2/linux-projection.json) used the seed-42 DDP export from the Mac, ordinary GRPO with sharing off, a batch of two prompts and four generations per prompt. We checked nine updates in a fresh Linux process for each setting. We read the resident size and its high-water mark from `/proc` after each update. These are single observations, with no speed claim.
+
+| Linux ARM64 CPU | Peak RSS | Largest RSS observed between steps |
+| --- | ---: | ---: |
+| Original RC2 development build | 3,269 MiB | 984 MiB |
+| Original with fixed 128 KiB mmap threshold | 3,277 MiB | 982 MiB |
+| Packaged RC2 | 1,652 MiB | 1,019 MiB |
+
+The biggest allocation happened inside an update. Passing just a count to the model left a strided view of the last five positions. Tracing the first update showed a batched matrix multiplication with shapes `[8,5,576]` and `[8,576,49152]`. Gathering those positions by index produced one multiplication of `[40,576]` by `[576,49152]`. This cut the measured peak by 49.5%. The [allocator setting](https://sourceware.org/glibc/manual/latest/html_node/Memory-Allocation-Tunables.html) alone did not help. The sampled action digests agreed for the six timed steps, and the largest loss difference over all nine updates was below 0.0000052.
+
+To repeat the diagnostic, use the same pinned CPU image and a fresh local GRPO job with `workers=1`, `global_batch=micro_batch=2`, `steps=checkpoint_every=9`, `benchmark_warmup=2` and synchronous checkpoints. Use the same adapter and dataset files in both builds. Compare the `done` event's `peak_rss_bytes`, not the resident size between updates. The diagnostic preserves the Linux kernel's KiB high-water mark rounded down to MiB.
+
+A [second run from the documented setup](results/rc2/linux-repeat.json) rebuilt both wheels byte for byte. With a 4,800 MiB limit and the worker's final peak counter, the measurement went from 3,318 to 1,688 MiB, a 49.1% reduction. Both builds reproduced their original nine losses and action digest. Repeating the two-rank failure test restored batch four again, in 3.96 seconds.
+
+### Comparing the completed Linux runs
+
+We reran [both phases from the beginning](results/rc2/linux-prefix.json) on the same three-vCPU, 6 GiB Linux ARM64 VM that had exhausted memory. Both peers used the new wheel, so the ordinary arm also benefited from contiguous vocabulary projection. The two workers connected over an unshaped virtual network. Each phase alternated launch order over six pairs. The harness recorded each pair after validating it and admitted the series only after all 12 pairs passed.
+
+| Shared versus ordinary RC2 | Tokens/s on / off | Paired ratio | Range | Launch ratio | Peak MiB per worker on / off |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| SFT · batch four | 10.38 / 9.53 | 1.15× | 1.08–1.49× | 1.16× | 1,237 / 1,251 |
+| GRPO · four replies per prompt | 12.16 / 3.33 | 3.86× | 3.47–4.48× | 3.17× | 1,209 / 1,667 |
+
+Sharing won all six pairs on each clock in each phase. The launch clock covers SSH startup, loading, warmup, the timed updates, a final update with checkpoint and export, and shutdown. Both arms began SFT with fresh adapters. All policy launches used the same separately trained, 144-step SFT adapter. Every GRPO window had the same action digest, 96 completions and 194 valid actions. The maximum absolute loss gap was 0.00000883 in SFT and 0.00000227 in GRPO. The poorer SFT results in the interrupted runs show why these six wins alone cannot predict a speedup on another host.
+
+## Training and grading on a slow link
+
+We chose a final quality threshold of **144 exact answers out of 160 on each seed** before running this comparison. The same four-intent BANKING77 questions recur under seeds 42, 43 and 44. This is a fixed training budget with a final quality check. It cannot reveal the earliest step when a model first crosses the threshold.
+
+Each run starts two Linux CPU workers over SSH and Gloo. Both share one VM. A Linux traffic shaper caps each worker’s egress at 5 Mbit/s and adds 20 ms of delay on egress. The workers use FP32 model weights and optimizer state. The only change is whether the gradients travel in FP32 or FP16. The ordinary run goes first on seeds 42 and 44. The compressed run goes first on 43.
+
+Each arm trains a rank-eight LoRA adapter for 144 supervised updates, exports it, then starts eight GRPO batches with four completions per prompt and two optimizer updates per batch. Checkpoints are synchronous every 16 and four steps respectively. The policy starts from that arm’s own supervised adapter. Each exported adapter gets an independent evaluation with stock Transformers and PEFT, checking greedy generation against the teacher-forced outcome on every query. Answers must have the correct code and EOS. Different weights can generate different tokens, so this comparison uses equal prompt budgets and final grades.
+
+The job timer includes launching, training, checkpoints, export and shutdown for both stages. We add the time for two fresh evaluations in batches of up to 16. Model staging, lab setup and reading interface counters sit outside those timers. TX sums the bytes sent by both workers during both training launches, including SSH and Gloo. Shared storage is a local volume outside the shaped link.
+
+In the [paired gradient comparison](results/rc2/linux-precision.json), FP16 reduced median traffic from 618.0 MB to 309.7 MB. Every pair finished sooner. The median ratio of the two job times within each pair was **1.55×**. The compressed runs got one fewer answer right across 480 tests. The seed-44 supervised grades were below threshold in both arms. Both final grades cleared it.
+
+| Seed | Ordinary job | FP16 job | Time ratio | Ordinary exact after SFT → GRPO | FP16 exact after SFT → GRPO |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 42 | 762.32 s | 478.86 s | 1.59× | 149 → 151 | 149 → 150 |
+| 43 | 731.92 s | 472.91 s | 1.55× | 150 → 150 | 150 → 150 |
+| 44 | 743.98 s | 508.48 s | 1.46× | 143 → 146 | 143 → 146 |
+
+### Sharing while using FP16
+
+We repeated [three pairs](results/rc2/linux-fp16-prefix.json) on the same link with FP16 in both arms. Only prompt sharing changed. Launch order again alternated. Both arms sent about 310 MB per job. Their per-query grades matched across all six evaluations, including **446/480** final answers. The median paired ratio was **1.06×**. This measures the extra benefit on an already compressed link. The near tie for seed 43 matters when deciding whether to enable sharing.
+
+| Seed | FP16 without sharing | FP16 with sharing | Time ratio | Exact after SFT → GRPO in both arms |
+| --- | ---: | ---: | ---: | ---: |
+| 42 | 474.67 s | 449.10 s | 1.06× | 149 → 150 |
+| 43 | 469.08 s | 466.84 s | 1.00× | 150 → 150 |
+| 44 | 460.32 s | 414.95 s | 1.11× | 143 → 146 |
+
+### Integer gradient exchange
+
+These **separate** jobs used a small generated ticket fixture, 48 supervised updates and a 24-ticket test. Each comparison repeated seed 42 three times in alternating order. Medians below include launch through shutdown. Grading ran after timing. The shorter test misses the accuracy loss seen with 12-bit exchange in the larger three-seed BANKING77 experiment.
+
+| Transport | FP32 → compressed traffic | FP32 → compressed launch time | Exact out of 24 |
+| --- | ---: | ---: | ---: |
+| [12-bit](results/rc2/linux-int12.json) | 185.4 → 70.3 MB | 181.86 → 98.48 s | 11 → 11 |
+| [8-bit](results/rc2/linux-int8.json) | 185.4 → 47.3 MB | 180.76 → 74.16 s | 11 → 10 |
+
+## Two Linux guests
+
+The [two-guest procedure](../docs/vm-lab.md) tests real SSH launch, Gloo and an NFS server across separate kernel boots. Each guest has two virtual CPUs and 4 GiB of memory. Both guests run on the same physical Mac. In the fault experiment, storage and the controller remain available when the writer disappears.
+
+The controller checks distinct kernel boot digests on each timed launch. It cross-checks the number of launches against each guest’s log and reconstructs the expected workload identity from the six model files, the training shard, optimizer settings, seed and package versions. The scaling comparison uses the same identity with sharing on and off. For the interruption test, the policy fingerprint also covers the exported weights, configuration and manifest of the exact supervised adapter we graded.
 
 ## Reproduce RC2
 
@@ -166,7 +336,10 @@ compare_pair sft-b8-pytorch torch 4 4 20
 compare_pair sft-b8-rc1 previous 4 4 20 --previous "$previous"
 compare_pair grpo-rc1 previous 2 2 6 --previous "$previous" --grpo-adapter "$adapter"
 compare_pair sft-zero deepspeed 2 8 40
+compare_pair sft-b8-zero deepspeed 4 4 20
 compare_pair sft-trl-ce trl-shared 2 8 40
+compare_pair sft-b8-trl trl 4 4 20
+compare_pair sft-b8-trl-repeat trl 4 4 20
 # A loss mismatch should exit nonzero and leave only a diagnostic.
 compare_pair sft-trl trl 2 8 40
 ```
@@ -187,6 +360,8 @@ for batch in 4 8; do
     --reference standard --batch "$batch" --repeats 6 --report "$out/sharing-$batch.json"
 done
 python -m benchmarks.branch --model "$model" --adapter "$adapter" --report "$out/branch.json"
+python -m benchmarks.policy_steps --model "$model" --adapter "$adapter" \
+  --data "$out/stages-42/policy-data" --report "$out/policy.json"
 ```
 
 The full workflow benchmark validates against the archived [three-seed scores](results/rc2/banking.json). All runs start a fresh two-worker training group for each stage. Independent evaluation loads the base model and exported weights with stock PEFT and Transformers. Both releases use the same evaluator within each pair. A batch of 16 sorts by length, pads on the left, scores only the two relevant output positions, and restores the original order. Both evaluation modes also run stock greedy generation on every query without its answer. The optional batching changes the order of floating-point operations. Per-query grades and adapter weight hashes must still match the original records exactly. Mean target NLL must match exactly for the scalar check and within 0.00001 for batched evaluation.
@@ -239,6 +414,8 @@ python -m benchmarks.fleet "$out/shard-study.json" --switch retain_rollout_weigh
   --warmup 2 --steps 6 --repeats 4 --report "$out/sharded.json"
 python -m benchmarks.fleet "$out/budget.json" --switch retain_rollout_weights \
   --warmup 2 --steps 6 --repeats 4 --report "$out/budgeted.json"
+python -m benchmarks.fleet "$out/budget.json" --switch full_retention \
+  --warmup 2 --steps 6 --repeats 6 --report "$out/full-vs-budget.json"
 python -m benchmarks.fleet "$out/long-job.json" --switch prefix_sharing \
   --warmup 1 --steps 3 --repeats 4 --report "$out/long.json"
 ```
@@ -298,7 +475,70 @@ for first in instruction query; do
 done
 ```
 
-The download needs network access. Training and grading use local files. A split mismatch, truncation, incompatible loss trace, incomplete adapter, inconsistent export hash within an arm or relative L2 error above 0.001 invalidates the result.
+To run the within-step control, keep the original study directories, including the exports. Run the following from the same checkout with the same model and data.
+
+```sh
+for first in instruction query; do
+  python -m benchmarks.format_steps --model "$qwen" --layout "$first" \
+    --study "$out/qwen-$first" --report "$out/qwen-steps-$first.json" || exit 1
+done
+```
+
+The model download needs network access. Training and grading use local files. A split mismatch, truncation, incompatible loss trace, incomplete adapter, inconsistent export hash within an arm or relative L2 error above 0.001 invalidates the result.
+
+### Reproduce the Linux CPU memory and recovery checks
+
+Use the seed-42 export from the study above. This procedure needs the Git history, a Linux build at `bin/hematrain`, Python 3.12, uv and the CPU dependencies from [the lab image](../tests/Dockerfile) installed in an otherwise clean Python interpreter. Start in the source checkout in Bash. Both virtual environments inherit the same fixed CPU libraries. Neither inherits a HemaTrain install. The two wheels carry the same version, so keep them in separate directories.
+
+```sh
+set -eo pipefail
+out=$(realpath runs/rc2-study)
+model=$(realpath models/SmolLM2-135M-Instruct)
+tools="$PWD/tools"
+launcher="$PWD/bin/hematrain"
+test -x "$launcher"
+work=$(mktemp -d)
+mkdir "$work/old"
+git archive a73ccd2d88988b60c3567d694d7998f3819e2ecb | tar -x -C "$work/old"
+export SOURCE_DATE_EPOCH=1798329600
+uv build --wheel --out-dir "$work/original" "$work/old"
+uv build --wheel --out-dir "$work/contiguous" .
+unset PYTHONPATH
+cd "$work"
+for arm in original contiguous; do
+  python3.12 -m venv --system-site-packages "$work/$arm/env"
+  export HEMATRAIN_PYTHON="$work/$arm/env/bin/python"
+  "$HEMATRAIN_PYTHON" -m pip install --no-deps --no-index "$work/$arm/"*.whl
+  "$HEMATRAIN_PYTHON" -m pip check
+  "$HEMATRAIN_PYTHON" - "$out/stages-42" "$model" "$work/$arm" <<'PY'
+import json, sys
+from pathlib import Path
+
+study, model, dest = map(Path, sys.argv[1:])
+job = json.loads((study / "grpo_shared.json").read_bytes())
+job["cluster"].update(workers=1, target_nodes=1, min_nodes=1, retries=0,
+                      global_batch=2, micro_batch=2)
+cfg = job["train"]
+cfg.update(prefix_sharing=False, data=str(study / "policy-data"), model=str(model),
+           adapter=str(study / "ddp/adapter-000000000144"), output=str(dest / "policy"),
+           steps=9, checkpoint_every=9, async_checkpoint=False, benchmark_warmup=2)
+(dest / "memory.json").write_text(json.dumps(job))
+job["cluster"].update(workers=2, global_batch=4, retries=1)
+cfg.update(steps=12, checkpoint_every=4, async_checkpoint=True, benchmark_warmup=0)
+(dest / "replay.json").write_text(json.dumps(job))
+PY
+  "$launcher" run "$work/$arm/memory.json" | tee "$work/$arm/events.jsonl"
+done
+```
+
+Compare `done.peak_rss_bytes` and check the loss traces and action hashes. To try the allocator control, rerun the original wheel with `MALLOC_MMAP_THRESHOLD_=131072` in a fresh output directory. Use the final wheel for the separate failure test. The script kills one of its own two worker processes and checks recovered state against a clean run.
+
+```sh
+export HEMATRAIN_PYTHON="$work/contiguous/env/bin/python"
+"$HEMATRAIN_PYTHON" "$tools/recovery.py" --launcher "$launcher" \
+  --job "$work/contiguous/replay.json" --strategy ddp --async-checkpoint \
+  --report "$work/replay-result.json"
+```
 
 ### Compare over the network
 
@@ -307,6 +547,10 @@ For the Linux tests, set up [the disposable SSH lab](../docs/release.md#isolated
 ```sh
 network_trial --compare-only --compare 6 --compare-with prefix --model "$model" \
   --banking77 "$data" --report "$out/linux-prefix.json"
+network_trial --compare-only --compare 3 --compare-with fp16 --model "$model" \
+  --banking77 "$data" --limited-image hematrain-limited:local --report "$out/linux-precision.json"
+network_trial --compare-only --compare 3 --compare-with fp16-prefix --model "$model" \
+  --banking77 "$data" --limited-image hematrain-limited:local --report "$out/linux-fp16-prefix.json"
 for codec in int12 int8; do
   network_trial --compare-only --compare 3 --compare-with "$codec" --model "$model" \
     --limited-image hematrain-limited:local --report "$out/linux-$codec.json"

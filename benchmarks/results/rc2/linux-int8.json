@@ -1,0 +1,273 @@
+{
+  "topology": "isolated Linux containers on one Docker host",
+  "launcher_sha256": "aafec4b8aae3e6d1a4e6bbf466e867d112d4fee935f5c02df59a6bba2bbe8e29",
+  "worker_sha256": "41eb1b8a8633921045a46e30e584f92660c5a33c1b7722f46d272061d1072760",
+  "egress_discipline": [
+    "qdisc netem 8007: root refcnt 4 limit 1000 delay 20ms rate 5Mbit",
+    "qdisc netem 8008: root refcnt 4 limit 1000 delay 20ms rate 5Mbit"
+  ],
+  "worker": "hematrain-0.1.0rc2-py3-none-any.whl",
+  "communication": {
+    "settings": {
+      "trials": 3,
+      "workers_per_host": 1,
+      "hosts": 2,
+      "model": "HuggingFaceTB/SmolLM2-135M-Instruct",
+      "revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+      "dataset": "benchmarks.pretrained.records(0)",
+      "held_out": "benchmarks.pretrained.records(2)",
+      "global_batch": 4,
+      "micro_batch": 2,
+      "steps": 48,
+      "checkpoint_every": 16,
+      "lora_rank": 8,
+      "lora_alpha": 16,
+      "lr": 0.0005,
+      "seed": 42,
+      "targets": [
+        "q_proj",
+        "v_proj"
+      ],
+      "gradient_compression": "int8"
+    },
+    "measurement": "Whole-run eth0 counters include SSH, Gloo and other interface traffic. The shared checkpoint volume is local. Logical tensor bytes exclude metrics and protocol overhead and are not wire bytes. Evaluation uses 24 synthetic held-out support tickets outside the timed run.",
+    "median": {
+      "ddp": {
+        "elapsed_seconds": 180.75607845799823,
+        "training_seconds": 175.7826363439999,
+        "checkpoint_seconds": 0.4059622520017001,
+        "peak_rss_bytes": 1295958016,
+        "tokens_per_second": 2.1845161045857036,
+        "final_training_loss": 0.6290488243103027,
+        "evaluation_loss": 0.6809588546554247,
+        "tx_bytes": 185405580,
+        "rx_bytes": 185372402,
+        "logical_tensor_bytes_per_participant": 88473600
+      },
+      "int8": {
+        "elapsed_seconds": 74.16010541700234,
+        "training_seconds": 69.12498551600038,
+        "checkpoint_seconds": 0.43967632699968817,
+        "peak_rss_bytes": 1303179264,
+        "tokens_per_second": 5.5551548710431975,
+        "final_training_loss": 0.6309689283370972,
+        "evaluation_loss": 0.6822650954127312,
+        "tx_bytes": 47262422,
+        "rx_bytes": 47228714,
+        "logical_tensor_bytes_per_participant": 22464000
+      }
+    },
+    "runs": [
+      {
+        "trial": 1,
+        "strategy": "ddp",
+        "checkpoint_seconds": 0.4413761429987062,
+        "checkpoint_times": [
+          0.1513447460001771,
+          0.15996643399921595,
+          0.13006496299931314
+        ],
+        "peak_rss_bytes": 1295818752,
+        "elapsed_seconds": 182.9202216249978,
+        "training_seconds": 177.81932213299842,
+        "tokens": 384,
+        "samples": 192,
+        "tokens_per_second": 2.159495354013275,
+        "final_training_loss": 0.6290488243103027,
+        "evaluation_loss": 0.6809588546554247,
+        "evaluation_tokens": 48,
+        "trainable_parameters": 460800,
+        "synchronizations": 48,
+        "logical_tensor_bytes_per_participant": 88473600,
+        "peer_interface_bytes": [
+          {
+            "tx": 92711356,
+            "rx": 92689692
+          },
+          {
+            "tx": 92694224,
+            "rx": 92682710
+          }
+        ],
+        "tx_bytes": 185405580,
+        "rx_bytes": 185372402,
+        "exact_with_eos": 11
+      },
+      {
+        "trial": 1,
+        "strategy": "int8",
+        "checkpoint_seconds": 0.43967632699968817,
+        "checkpoint_times": [
+          0.16025036000064574,
+          0.12779399200007902,
+          0.15163197499896341
+        ],
+        "peak_rss_bytes": 1303425024,
+        "elapsed_seconds": 74.16010541700234,
+        "training_seconds": 69.12498551600038,
+        "tokens": 384,
+        "samples": 192,
+        "tokens_per_second": 5.5551548710431975,
+        "final_training_loss": 0.6309689283370972,
+        "evaluation_loss": 0.6822650954127312,
+        "evaluation_tokens": 48,
+        "trainable_parameters": 460800,
+        "synchronizations": 48,
+        "logical_tensor_bytes_per_participant": 22464000,
+        "peer_interface_bytes": [
+          {
+            "tx": 23643556,
+            "rx": 23613720
+          },
+          {
+            "tx": 23618866,
+            "rx": 23614994
+          }
+        ],
+        "tx_bytes": 47262422,
+        "rx_bytes": 47228714,
+        "exact_with_eos": 10
+      },
+      {
+        "trial": 2,
+        "strategy": "int8",
+        "checkpoint_seconds": 0.4437663620010426,
+        "checkpoint_times": [
+          0.13039467000089644,
+          0.15136076499948103,
+          0.1620109270006651
+        ],
+        "peak_rss_bytes": 1303179264,
+        "elapsed_seconds": 74.86821204199805,
+        "training_seconds": 69.7100043090013,
+        "tokens": 384,
+        "samples": 192,
+        "tokens_per_second": 5.508535020279951,
+        "final_training_loss": 0.6309689283370972,
+        "evaluation_loss": 0.6822650954127312,
+        "evaluation_tokens": 48,
+        "trainable_parameters": 460800,
+        "synchronizations": 48,
+        "logical_tensor_bytes_per_participant": 22464000,
+        "peer_interface_bytes": [
+          {
+            "tx": 23639002,
+            "rx": 23612246
+          },
+          {
+            "tx": 23617396,
+            "rx": 23610276
+          }
+        ],
+        "tx_bytes": 47256398,
+        "rx_bytes": 47222522,
+        "exact_with_eos": 10
+      },
+      {
+        "trial": 2,
+        "strategy": "ddp",
+        "checkpoint_seconds": 0.40290843399998266,
+        "checkpoint_times": [
+          0.14642074999937904,
+          0.1268624460008141,
+          0.12962523799978953
+        ],
+        "peak_rss_bytes": 1298612224,
+        "elapsed_seconds": 180.75607845799823,
+        "training_seconds": 175.7826363439999,
+        "tokens": 384,
+        "samples": 192,
+        "tokens_per_second": 2.1845161045857036,
+        "final_training_loss": 0.6290488243103027,
+        "evaluation_loss": 0.6809588546554247,
+        "evaluation_tokens": 48,
+        "trainable_parameters": 460800,
+        "synchronizations": 48,
+        "logical_tensor_bytes_per_participant": 88473600,
+        "peer_interface_bytes": [
+          {
+            "tx": 92722518,
+            "rx": 92692718
+          },
+          {
+            "tx": 92697650,
+            "rx": 92693690
+          }
+        ],
+        "tx_bytes": 185420168,
+        "rx_bytes": 185386408,
+        "exact_with_eos": 11
+      },
+      {
+        "trial": 3,
+        "strategy": "ddp",
+        "checkpoint_seconds": 0.4059622520017001,
+        "checkpoint_times": [
+          0.12428140600059123,
+          0.13274223000007623,
+          0.14893861600103264
+        ],
+        "peak_rss_bytes": 1295958016,
+        "elapsed_seconds": 180.53329774999293,
+        "training_seconds": 175.68394029900082,
+        "tokens": 384,
+        "samples": 192,
+        "tokens_per_second": 2.1857433260345878,
+        "final_training_loss": 0.6290488243103027,
+        "evaluation_loss": 0.6809588546554247,
+        "evaluation_tokens": 48,
+        "trainable_parameters": 460800,
+        "synchronizations": 48,
+        "logical_tensor_bytes_per_participant": 88473600,
+        "peer_interface_bytes": [
+          {
+            "tx": 92706744,
+            "rx": 92682090
+          },
+          {
+            "tx": 92687154,
+            "rx": 92677996
+          }
+        ],
+        "tx_bytes": 185393898,
+        "rx_bytes": 185360086,
+        "exact_with_eos": 11
+      },
+      {
+        "trial": 3,
+        "strategy": "int8",
+        "checkpoint_seconds": 0.41748767200078873,
+        "checkpoint_times": [
+          0.13823722300003283,
+          0.14143715200043516,
+          0.13781329700032074
+        ],
+        "peak_rss_bytes": 1302675456,
+        "elapsed_seconds": 72.68494766599906,
+        "training_seconds": 67.75718894700003,
+        "tokens": 384,
+        "samples": 192,
+        "tokens_per_second": 5.667295322720169,
+        "final_training_loss": 0.6309689283370972,
+        "evaluation_loss": 0.6822650954127312,
+        "evaluation_tokens": 48,
+        "trainable_parameters": 460800,
+        "synchronizations": 48,
+        "logical_tensor_bytes_per_participant": 22464000,
+        "peer_interface_bytes": [
+          {
+            "tx": 23642082,
+            "rx": 23618956
+          },
+          {
+            "tx": 23624634,
+            "rx": 23613868
+          }
+        ],
+        "tx_bytes": 47266716,
+        "rx_bytes": 47232824,
+        "exact_with_eos": 10
+      }
+    ]
+  }
+}
