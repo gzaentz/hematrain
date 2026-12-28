@@ -1,5 +1,6 @@
 include README.md COPYRIGHT CHANGELOG.md SECURITY.md Makefile uv.lock
 recursive-include benchmarks *.md *.json *.py *.html
+include benchmarks/guest-python
 recursive-include conductor *.blood AGENTS.md .gitattributes .gitignore
 recursive-include docs *.md *.html
 recursive-include examples *.json *.jsonl
