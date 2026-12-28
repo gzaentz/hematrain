@@ -63,7 +63,9 @@ def main():
     )
     parser.add_argument("--compare", type=int, default=0, help="alternating trials against ordinary DDP")
     parser.add_argument(
-        "--compare-with", choices=("diloco", "fp16", "int8", "int12", "prefix"), default="diloco"
+        "--compare-with",
+        choices=("diloco", "fp16", "fp16-prefix", "int8", "int12", "prefix"),
+        default="diloco",
     )
     parser.add_argument("--compare-only", action="store_true", help="end after traffic comparison")
     parser.add_argument(
@@ -85,9 +87,18 @@ def main():
     if args.compare_with == "prefix":
         if not args.model or not args.banking77 or args.compare % 2 or args.limited_image:
             parser.error("prefix needs --model, --banking77 and paired runs on the direct link")
-    elif args.banking77:
-        if args.compare_with != "fp16" or not args.model or args.compare != 3 or not args.limited_image:
-            parser.error("public FP16 needs --compare-with fp16 --model --compare 3 --limited-image")
+    elif args.banking77 or args.compare_with == "fp16-prefix":
+        if (
+            args.compare_with not in ("fp16", "fp16-prefix")
+            or not args.model
+            or not args.banking77
+            or args.compare != 3
+            or not args.limited_image
+        ):
+            parser.error(
+                "public FP16 needs --compare-with fp16 or fp16-prefix, --banking77, "
+                "--model, --compare 3 and --limited-image"
+            )
     if args.loss_phase == "grpo" and (not args.grpo or args.compare_only):
         parser.error("--loss-phase grpo requires a GRPO training phase")
     if args.kill_controller and (args.spare or args.compare or args.loss_phase != "sft"):
@@ -435,7 +446,15 @@ with open(sys.argv[1] + "/.writer", "r+") as lock:
                 if args.compare_with == "prefix":
                     results["prefix"] = prefix_study(job, peers, launch, args.compare, splits, stage)
                 else:
-                    results["precision"] = precision_study(job, peers, launch, execute, splits, stage)
+                    results["precision"] = precision_study(
+                        job,
+                        peers,
+                        launch,
+                        execute,
+                        splits,
+                        stage,
+                        share=args.compare_with == "fp16-prefix",
+                    )
                 results.pop("probe", None)
                 if args.report:
                     write_new(args.report, results)

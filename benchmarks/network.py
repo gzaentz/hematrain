@@ -527,7 +527,7 @@ def _measured_stage(spec, peers, launch, execute, held_out):
         and ready["gradient_compression"] == cfg.get("gradient_compression", "none")
         and ready["world"] == 2
         and ready["strategy"] == "ddp"
-        and not ready["prefix_sharing"]
+        and ready["prefix_sharing"] == cfg.get("prefix_sharing", False)
         and done["event"] == "done"
         and done["step"] == steps
         and done["resumed_from"] == 0
@@ -571,7 +571,7 @@ def _measured_stage(spec, peers, launch, execute, held_out):
     return result, done["adapter"]
 
 
-def precision_study(job, peers, launch, execute, splits, write):
+def precision_study(job, peers, launch, execute, splits, write, *, share=False):
     """Compare the fixed SFT → GRPO workflow on a shaped link, including final quality."""
     from . import banking
 
@@ -580,11 +580,14 @@ def precision_study(job, peers, launch, execute, splits, write):
     study = public_inputs(splits, write)
     held_out = "".join(json.dumps(x) + "\n" for x in splits[2])
     study.update(minimum_final_exact=144, trials=[])
+    arms = ("fp16", "fp16-prefix") if share else ("ddp", "fp16")
     for trial, seed in enumerate((42, 43, 44)):
-        order = ("ddp", "fp16") if trial % 2 == 0 else ("fp16", "ddp")
-        for arm in order:
-            spec = _spec(job, peers, arm, f"public-{seed}", pretrained=True)
+        for arm in arms[:: 1 if trial % 2 == 0 else -1]:
+            codec = "ddp" if arm == "ddp" else "fp16"
+            spec = _spec(job, peers, codec, f"public-{seed}", pretrained=True)
             cfg = spec["train"]
+            if arm == "fp16-prefix":
+                cfg.update(prefix_sharing=True, output=cfg["output"] + "-prefix")
             cfg.update(seed=seed, steps=144)
             sft, adapter = _measured_stage(spec, peers, launch, execute, held_out)
             policy_config(cfg, adapter, cfg["output"] + "-policy")

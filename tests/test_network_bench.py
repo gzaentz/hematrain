@@ -183,7 +183,8 @@ def test_prefix_comparison_isolates_variable_and_public_inputs(monkeypatch):
     assert "adapter" not in first["train"]
 
 
-def test_precision_workflow_isolates_seed_and_precision():
+@pytest.mark.parametrize("share", [False, True])
+def test_precision_workflow_isolates_seed_and_precision(share):
     import hashlib
     import itertools
 
@@ -226,7 +227,7 @@ def test_precision_workflow_isolates_seed_and_precision():
                 world=2,
                 gradient_compression=cfg.get("gradient_compression", "none"),
                 strategy="ddp",
-                prefix_sharing=False,
+                prefix_sharing=cfg.get("prefix_sharing", False),
                 runtime=__version__,
                 workload="mock",
                 device="cpu",
@@ -264,16 +265,23 @@ def test_precision_workflow_isolates_seed_and_precision():
         ]
 
     study = precision_study(
-        {"cluster": {}, "train": {}}, ["node-a", "node-b"], launch, execute, inputs, files.__setitem__
+        {"cluster": {}, "train": {}},
+        ["node-a", "node-b"],
+        launch,
+        execute,
+        inputs,
+        files.__setitem__,
+        share=share,
     )
     rows = study["trials"]
+    control, candidate = ("fp16", "fp16-prefix") if share else ("ddp", "fp16")
     assert [(r["seed"], r["arm"]) for r in rows] == [
-        (42, "ddp"),
-        (42, "fp16"),
-        (43, "fp16"),
-        (43, "ddp"),
-        (44, "ddp"),
-        (44, "fp16"),
+        (42, control),
+        (42, candidate),
+        (43, candidate),
+        (43, control),
+        (44, control),
+        (44, candidate),
     ]
     assert len(files) == 2 and len(outputs) == 12 and "node-a" not in json.dumps(study)
     for row in rows:
@@ -283,10 +291,17 @@ def test_precision_workflow_isolates_seed_and_precision():
     for first, second in zip(rows[::2], rows[1::2], strict=True):
         for mode in ("sft", "grpo"):
             a, b = (r[mode]["settings"].copy() for r in (first, second))
-            assert {a.pop("gradient_compression", "none"), b.pop("gradient_compression", "none")} == {
-                "fp16",
-                "none",
-            }
+            if share:
+                assert a["gradient_compression"] == b["gradient_compression"] == "fp16"
+                assert {a.pop("prefix_sharing", False), b.pop("prefix_sharing", False)} == {True, False}
+            else:
+                assert {
+                    a.pop("gradient_compression", "none"),
+                    b.pop("gradient_compression", "none"),
+                } == {
+                    "fp16",
+                    "none",
+                }
             assert a == b
 
 
