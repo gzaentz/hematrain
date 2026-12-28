@@ -563,7 +563,7 @@ def precision_study(job, peers, launch, execute, splits, write):
         for arm in order:
             spec = _spec(job, peers, arm, f"public-{seed}", pretrained=True)
             cfg = spec["train"]
-            cfg.update(seed=seed, steps=144, timeout_seconds=300)
+            cfg.update(seed=seed, steps=144)
             sft, adapter = _measured_stage(spec, peers, launch, execute, held_out)
             policy_config(cfg, adapter, cfg["output"] + "-policy")
             cfg.update(steps=8, checkpoint_every=4)

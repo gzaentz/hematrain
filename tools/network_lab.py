@@ -350,7 +350,9 @@ with open(sys.argv[1] + "/.writer", "r+") as lock:
             strategy=args.strategy,
             checkpoint_every=4,
             async_checkpoint=args.async_checkpoint,
-            timeout_seconds=90,
+            # Keep the normal training timeout for the larger model. Only
+            # tiny-model fault drills need a shorter progress watchdog.
+            timeout_seconds=300 if args.model else 90,
         )
         if args.prefix_sharing:
             job["train"]["prefix_sharing"] = True
@@ -364,7 +366,7 @@ with open(sys.argv[1] + "/.writer", "r+") as lock:
                 execute(control, "mkdir", "/shared/snapshot", "/shared/tickets")
                 for filename in DIGESTS:
                     source = (args.model / filename).resolve(strict=True)
-                    run("cp", str(source), f"{control}:/shared/snapshot/{filename}")
+                    run("cp", str(source), f"{control}:/shared/snapshot/{filename}", timeout=300)
                 execute(control, "chmod", "-R", "a+rX", "/shared/snapshot", user="root")
                 if args.banking77:
                     execute(control, "mkdir", "/shared/rollouts")
