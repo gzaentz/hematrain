@@ -72,6 +72,13 @@ def variant(source, switch, enabled, steps, suffix):
 def measured(events, job, warmup, steps):
     record = native_window(events, job=job, warmup=warmup, steps=steps)
     ready = next(e for e in events if e["event"] == "ready")
+    # The disposable guest wrapper records the kernel on the same stdout
+    # stream as this specific launch, independently of the host's count log.
+    boots = sorted(e["digest"] for e in events if e["event"] == "guest_boot")
+    if boots:
+        if len(boots) != job["cluster"]["target_nodes"] or len(set(boots)) != len(boots):
+            raise RuntimeError("expected one distinct kernel witness per guest")
+        record["boot_digests"] = boots
     for key in ("prefix_sharing", "retain_rollout_weights"):
         record[key] = ready[key]
     if ready["retain_rollout_weights"]:

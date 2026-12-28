@@ -328,6 +328,7 @@ def compare(job, peers, execute, launch, repeats=3, *, pretrained=False, candida
             for k in ("tokens", "samples", "trainable_parameters", "evaluation_tokens")
         ):
             raise RuntimeError("compared jobs did not process the same workload")
+        print("Validated traffic pair", json.dumps(rows[-2:], allow_nan=False), flush=True)
     metrics = (
         "elapsed_seconds",
         "training_seconds",
@@ -483,6 +484,7 @@ grade = evaluate(Path("/shared/snapshot"), Path(export),
 print(json.dumps(dict(evaluation=grade, test_sha256=hashlib.sha256(rows).hexdigest(),
                       input_sha256=hashlib.sha256(training.read_bytes()).hexdigest(),
                       adapter_sha256=digest(export),
+                      manifest=json.loads((Path(export) / "hematrain.json").read_bytes()),
                       initial_adapter_sha256=digest(initial) if initial else None), allow_nan=False))
 """
 

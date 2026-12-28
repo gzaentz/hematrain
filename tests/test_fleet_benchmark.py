@@ -70,6 +70,18 @@ def events(spec):
     return [ready, *steps[:-1], clock, steps[-1], done]
 
 
+def test_guest_launch_witnesses_must_cover_the_requested_placement():
+    spec = variant(job(), "prefix_sharing", True, 4, "one")
+    spec["train"]["benchmark_warmup"] = 1
+    left, right = (dict(event="guest_boot", digest=c * 64) for c in "ba")
+    ordinary = events(spec)
+    result, _ = measured([left, right, *ordinary], spec, 1, 2)
+    assert result["boot_digests"] == ["a" * 64, "b" * 64]
+    for incomplete in ([left], [right, right], [left, right, left]):
+        with pytest.raises(RuntimeError, match="kernel witness"):
+            measured([*incomplete, *ordinary], spec, 1, 2)
+
+
 def test_alternation_validation_and_isolated_paths(monkeypatch):
     source = job()
     original = deepcopy(source)

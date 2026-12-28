@@ -15,6 +15,7 @@ import subprocess
 import time
 import uuid
 from contextlib import ExitStack
+from functools import partial
 from pathlib import Path
 
 
@@ -383,6 +384,7 @@ with open(sys.argv[1] + "/.writer", "r+") as lock:
                     "-c",
                     "from pathlib import Path; from pretrained_probe import read_model; "
                     "read_model(Path('/shared/snapshot'))",
+                    timeout=300,
                 )
             if args.limited_image:
                 # The short-lived helper joins only the disposable peer namespace.
@@ -441,7 +443,7 @@ with open(sys.argv[1] + "/.writer", "r+") as lock:
             results["communication"] = compare(
                 job,
                 peers[:2],
-                execute,
+                partial(execute, timeout=300) if args.model else execute,
                 launch,
                 args.compare,
                 pretrained=bool(args.model),

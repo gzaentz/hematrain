@@ -22,7 +22,10 @@ from .pretrained import DIGESTS, MODEL, REVISION, evaluate, public_splits, read_
 HOSTS = ("hta", "htb")
 RUNTIME = b"""
 import json, platform, torch, transformers, peft, hematrain
+from importlib.metadata import version
+packages = ("torch", "peft", "transformers", "tokenizers", "accelerate")
 print(json.dumps(dict(kernel=platform.release(), arch=platform.machine(), python=platform.python_version(),
+    dependencies={name: version(name) for name in packages},
     torch=torch.__version__, transformers=transformers.__version__, peft=peft.__version__, hematrain=hematrain.__version__)))
 """
 
@@ -189,7 +192,12 @@ def collect(args):
         topology=args.topology,
         storage=args.storage,
         assessment=assessment,
-        sft=dict(ready=sft[0], done=sft[-1], reopened=events(folder, "sft-reopen")[-1]),
+        sft=dict(
+            ready=sft[0],
+            steps=[e for e in sft if e["event"] == "step"],
+            done=sft[-1],
+            reopened=events(folder, "sft-reopen")[-1],
+        ),
         outage=outage,
         grpo=policy,
         reopened=events(folder, "reopened"),

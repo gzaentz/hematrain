@@ -53,11 +53,13 @@ Both placements must qualify without saving weights. For a separate check on the
 #!/bin/sh
 set -eu
 umask 077
-sha256sum /proc/sys/kernel/random/boot_id >> "$0.boots"
+identity=$(sha256sum /proc/sys/kernel/random/boot_id)
+printf '%s\n' "$identity" >> "$0.boots"
+printf '{"event":"guest_boot","digest":"%s"}\n' "${identity%% *}"
 exec /opt/ht/py/bin/python "$@"
 ```
 
-For each layout, count one probe and twelve training starts on the first guest. The second guest must log one probe and six training starts. Every line per guest must refer to the same kernel boot and the guests must be different. These records do not prove separate hardware. The wrapper overhead is in the whole-launch measurement. The timing trials disable retries and produce distinct, disposable training outputs. The [measurement guide](optimization.md#does-another-host-save-time) explains how to read the ratios.
+Each invocation writes the kernel digest to the local log and emits it directly to the timing controller. The benchmark keeps the digests from each measured launch. For each layout, count one probe and twelve training starts on the first guest. The second guest must log one probe and six training starts. Every line per guest must refer to the same kernel boot and the guests must be different. These records do not prove separate hardware. The wrapper overhead is in the whole-launch measurement. The timing trials disable retries and produce distinct, disposable training outputs. The [measurement guide](optimization.md#does-another-host-save-time) explains how to read the ratios.
 
 ### Isolate the PyTorch update on separate kernels
 
@@ -77,7 +79,7 @@ The crossover holds two independent learners in each process. They alternate ord
 
 ### Interrupt GRPO
 
-Before the interruption, install one further wrapper, `/opt/ht/launch-loss`, mode 0700. Use the wrapper above with the log path changed from `"$0.boots"` to `/mnt/ht/launch-loss-hta.boots` on the writer and `/mnt/ht/launch-loss-htb.boots` on the survivor. The shared logs outlive the first guest. The [collector](../benchmarks/guest.py) expects pinned SSH aliases `hta` and `htb`. Both guests must have the Linux launcher installed as `/usr/local/bin/hematrain`. Keep the Python environment at `/opt/ht/py`.
+Before the interruption, install one further wrapper, `/opt/ht/launch-loss`, mode 0700. Omit the `guest_boot` print used for timing. Change the log path from `"$0.boots"` to `/mnt/ht/launch-loss-hta.boots` on the writer and `/mnt/ht/launch-loss-htb.boots` on the survivor. The shared logs outlive the first guest. The [collector](../benchmarks/guest.py) expects pinned SSH aliases `hta` and `htb`. Both guests must have the Linux launcher installed as `/usr/local/bin/hematrain`. Keep the Python environment at `/opt/ht/py`.
 
 ```sh
 set -eo pipefail
@@ -91,7 +93,7 @@ HEMATRAIN_REMOTE_PYTHON=/opt/ht/launch-loss bin/hematrain run "$lab/policy.json"
 bin/hematrain run "$lab/reopen.json" > "$lab/reopened.jsonl"
 ```
 
-The second SFT launch must reopen step 144. After GRPO step six with at least step four durable, cut power to **the disposable first guest only**. Time the interval until the next `ready` event. The second guest must resume at or beyond the last observed durable checkpoint. Verify its data cursor and finish the entire 16-batch run. The last command reopens the final export. The completed job covers two epochs of 32 prompts, each with four responses. Sum valid actions only over committed batches. Replayed batches replace earlier attempts. The final `done` event counts only the successful attempt's tokens and samples.
+The second SFT launch must reopen step 144. The collector retains the full 144-step SFT trace. The offline report rebuilds the expected run identities from the pinned inputs, worker package versions and export checksums. It rejects a policy started from any other supervised export. After GRPO step six with at least step four durable, cut power to **the disposable first guest only**. Time the interval until the next `ready` event. The second guest must resume at or beyond the last observed durable checkpoint. Verify its data cursor and finish the entire 16-batch run. The last command reopens the final export. The completed job covers two epochs of 32 prompts, each with four responses. Sum valid actions only over committed batches. Replayed batches replace earlier attempts. The final `done` event counts only the successful attempt's tokens and samples.
 
 The `capture` command prints a request on standard error. It has no power controls. The timer includes the operator delay between the request and the actual power cut. The measured run used the same `capture` function with a callback that stopped just the disposable writer guest in the lab's dedicated virtual machine namespace. It recorded the step stream and outage interval in `loss.jsonl` and `failure.json`.
 
