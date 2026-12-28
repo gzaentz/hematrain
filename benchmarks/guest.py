@@ -8,26 +8,35 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import inspect
 import json
 import subprocess
 import sys
 import time
+import zipfile
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from .compare import write_new
-from .crossover import check_peer_digests
+from .crossover import check_peer_digests, worker_source_digest
 from .pretrained import DIGESTS, MODEL, REVISION, evaluate, public_splits, read_model
 
 HOSTS = ("hta", "htb")
-RUNTIME = b"""
-import json, platform, torch, transformers, peft, hematrain
+RUNTIME = (
+    b"""
+import hashlib, json, platform, torch, transformers, peft, hematrain
 from importlib.metadata import version
+from pathlib import Path
+"""
+    + inspect.getsource(worker_source_digest).encode()
+    + b"""
 packages = ("torch", "peft", "transformers", "tokenizers", "accelerate")
 print(json.dumps(dict(kernel=platform.release(), arch=platform.machine(), python=platform.python_version(),
     dependencies={name: version(name) for name in packages},
-    torch=torch.__version__, transformers=transformers.__version__, peft=peft.__version__, hematrain=hematrain.__version__)))
+    torch=torch.__version__, transformers=transformers.__version__, peft=peft.__version__, hematrain=hematrain.__version__,
+    worker_source_sha256=worker_source_digest(Path(hematrain.__file__).parent))))
 """
+)
 
 
 def fetch(host, *command, script=None):
@@ -54,6 +63,29 @@ def launches(path, host):
     return [line.split()[0] for line in fetch(host, "cat", path).decode().splitlines()]
 
 
+def runtime(host):
+    return json.loads(fetch(host, "/opt/ht/py/bin/python", "-", script=RUNTIME))
+
+
+def wheel_source_digest(wheel):
+    with zipfile.ZipFile(wheel) as archive:
+        return worker_source_digest(zipfile.Path(archive, "hematrain/"))
+
+
+def check_runtimes(runtimes, expected_source=None):
+    if len(runtimes) != 2:
+        raise ValueError("expected two guest runtimes")
+    identities = [{k: v for k, v in r.items() if k != "kernel"} for r in runtimes]
+    source = identities[0].get("worker_source_sha256", "")
+    if (
+        len(source) != 64
+        or any(c not in "0123456789abcdef" for c in source)
+        or identities[0] != identities[1]
+        or (expected_source is not None and source != expected_source)
+    ):
+        raise ValueError("guest runtime or installed worker source mismatch")
+
+
 def witness(folder):
     records = []
     for host, count in zip(HOSTS, (13, 7), strict=True):
@@ -71,8 +103,23 @@ def witness(folder):
         files = ["sft/train.jsonl", "grpo/train.jsonl", *("model/" + k for k in DIGESTS)]
         physical = fetch(host, "sha256sum", *("/opt/ht/" + f for f in files), "/usr/local/bin/hematrain")
         inputs = {p: h for h, p in (line.split() for line in physical.decode().splitlines())}
-        records.append(dict(boot=fingerprint, kernel=info, runs=runs, inputs=inputs))
+        fs, options = fetch(host, "findmnt", "-n", "-o", "FSTYPE,OPTIONS", "/mnt/ht").decode().split()
+        # Keep the relevant mount options, excluding private addresses.
+        mount = sorted(set(options.split(",")) & {"vers=4.2", "hard", "rw", "proto=tcp"})
+        if fs != "nfs4" or len(mount) != 4:
+            raise ValueError("expected writable NFSv4.2 clients with hard TCP mounts")
+        records.append(
+            dict(
+                boot=fingerprint,
+                kernel=info,
+                runs=runs,
+                inputs=inputs,
+                runtime=runtime(host),
+                nfs4=mount,
+            )
+        )
     check_peer_digests([entry["boot"] for entry in records])
+    check_runtimes([entry["runtime"] for entry in records])
     if records[0]["inputs"] != records[1]["inputs"]:
         raise ValueError("guest input or launcher hashes disagree")
     write_new(folder / "boots.json", records)
@@ -99,7 +146,9 @@ def capture(folder, records, request_stop):
             ):
                 outage.update(after_step=row["step"], durable=row["durable_step"])
                 stopped = time.perf_counter()
-                request_stop()
+                observation = request_stop()
+                if observation is not None:
+                    outage["hypervisor"] = observation
             elif row["event"] == "ready" and outage and row["world"] == 1:
                 outage.update(restored=row["step"], seconds_to_ready=time.perf_counter() - stopped)
             elif row["event"] == "done":
@@ -154,6 +203,11 @@ def collect(args):
     check_peer_digests(ids)
     if ids[1] != boot("htb"):
         raise ValueError("survivor boot changed")
+    runtimes = [record["runtime"] for record in boots]
+    check_runtimes(runtimes, wheel_source_digest(args.wheel))
+    survivor_runtime = runtime("htb")
+    if survivor_runtime != runtimes[1]:
+        raise ValueError("survivor runtime changed")
     for b in (4, 8):
         trial = json.loads((folder / f"vm-crossover-{b}.json").read_bytes())
         if trial["environment"]["boot_digests"] != ids:
@@ -188,7 +242,7 @@ def collect(args):
         worker_sha256=digest(args.wheel),
         launcher_sha256=digest(args.binary),
         image_sha256=digest(args.image),
-        runtime=json.loads(fetch("htb", "/opt/ht/py/bin/python", "-", script=RUNTIME)),
+        runtime=survivor_runtime,
         topology=args.topology,
         storage=args.storage,
         assessment=assessment,

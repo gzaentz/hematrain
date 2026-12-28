@@ -1,6 +1,7 @@
 """A new controller must be able to reject incomplete or misattributed lab logs."""
 
 import json
+import zipfile
 
 import pytest
 
@@ -46,6 +47,27 @@ def test_witness_rejects_a_missing_guest_launch(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="launches"):
         guest.witness(tmp_path)
     assert not (tmp_path / "boots.json").exists()
+
+
+def test_guest_sources_match_wheel_and_both_runtimes(tmp_path):
+    compile(guest.RUNTIME, "guest-runtime", "exec")
+    wheel = tmp_path / "worker.whl"
+    with zipfile.ZipFile(wheel, "w") as archive:
+        for name in ("training.py", "distributed.py", "prefix.py"):
+            archive.writestr("hematrain/" + name, "# worker")
+            (tmp_path / name).write_text("# worker")
+        archive.writestr("other/unrelated.py", "# ignored")
+    source = guest.wheel_source_digest(wheel)
+    assert source == guest.worker_source_digest(tmp_path)
+    a = dict(kernel="a", torch="2", worker_source_sha256=source)
+    b = dict(a, kernel="b")
+    guest.check_runtimes([a, b], source)
+    with pytest.raises(ValueError, match="mismatch"):
+        guest.check_runtimes([a, dict(b, torch="3")], source)
+    with pytest.raises(ValueError, match="mismatch"):
+        guest.check_runtimes([a, b], "0" * 64)
+    with pytest.raises(ValueError, match="mismatch"):
+        guest.check_runtimes([dict(a, worker_source_sha256="invalid")] * 2)
 
 
 def test_report_reconstructs_committed_trace_before_counting_completions():

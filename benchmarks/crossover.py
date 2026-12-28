@@ -1,8 +1,8 @@
-"""Isolate SFT update time by alternating two independent learners on the same ranks.
+"""Compare LoRA updates or complete training loops on matched SFT examples.
 
-The full-process comparison in benchmarks.compare includes input and trainer
-overhead. This experiment uses pretokenized batches and one process group to
-limit the effect of changing host load. Both arms use the same DDP options.
+The default alternates two independent learners in one process group with
+pretokenized batches. The full-loop references launch fresh processes on
+two CPU hosts and include streaming, tokenization and optimizer work.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from hematrain import __version__
 from hematrain.config import Train
 from hematrain.network import bind_fabric, check_address
 
-from . import banking, peer_launch
+from . import banking, peer_launch, remote_reference
 from .compare import paired_rates, validate_pair, write_new
 from .pretrained import MODEL, REVISION, public_splits, read_model
 from .torch_baseline import update
@@ -98,7 +98,11 @@ def check_device(device, dtype, plan):
 
 def worker_source_digest(package):
     """Compare installed code even for two editable installs with one version."""
-    modules = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in package.glob("*.py")}
+    modules = {
+        p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in package.iterdir()
+        if p.name.endswith(".py")
+    }
     if not {"training.py", "distributed.py", "prefix.py"} <= modules.keys():
         raise ValueError("the crossover requires installed HemaTrain Python sources")
     return hashlib.sha256(json.dumps(modules, sort_keys=True).encode()).hexdigest()
@@ -140,8 +144,13 @@ def verify_trials(data, batch, reference, repeats):
     return process_ratios
 
 
-def verify_peers(data, batch, repeats, device, dtype, digests):
-    env = data["environment"]
+def settings_digest(env, reference, repeats):
+    settings = {k: v for k, v in env.items() if k != "settings_sha256"}
+    raw = json.dumps([settings, reference, repeats], sort_keys=True, allow_nan=False).encode()
+    return hashlib.sha256(raw).hexdigest()
+
+
+def verify_environment(env, batch, device, dtype, digests, reference, repeats):
     check_peer_digests(env["boot_digests"])
     if not (
         (env["model"], env["revision"]) == (MODEL, REVISION)
@@ -158,9 +167,13 @@ def verify_peers(data, batch, repeats, device, dtype, digests):
         and env["backend"] == ("nccl" if device == "cuda" else "gloo")
         and (env["accelerator"] is None) == (device == "cpu")
         and (env["worker_source_sha256"], env["benchmark_source_sha256"]) == digests
-        and len(env["settings_sha256"]) == 64
+        and env["settings_sha256"] == settings_digest(env, reference, repeats)
     ):
         raise ValueError("unexpected crossover environment or sources")
+
+
+def verify_peers(data, batch, repeats, device, dtype, digests, reference="torch"):
+    verify_environment(data["environment"], batch, device, dtype, digests, reference, repeats)
     checks = data["adapter_checks"]
     if len(checks) != repeats or not all(
         c["elements"] == 460800 and 0 <= c["relative_l2"] <= 1e-3 and 0 <= c["max_abs"] < math.inf
@@ -331,55 +344,48 @@ def worker(rank, root, args):
             boots = [bytes(t.tolist()).hex() for t in gather(local)]
             check_peer_digests(boots)
         split = hashlib.sha256((root / "train.jsonl").read_bytes()).hexdigest()
-        versions = {k: version(k) for k in ("torch", "transformers", "peft", "tokenizers")}
-        worker_digest, benchmark_digest = args.sources
-        signature = fingerprint_run(
-            {
-                "batch": args.batch,
-                "device": cfg.device,
-                "dtype": cfg.dtype,
-                "accelerator": accelerator,
-                "repeats": args.repeats,
-                "reference": args.reference,
-                "versions": versions,
-                "data": split,
-                "runtime": __version__,
-                "platform": platform.platform(),
-                "worker": worker_digest,
-                "benchmark": benchmark_digest,
-            }
+        full_loop = args.reference in remote_reference.BASELINES
+        versions = (
+            remote_reference.dependencies(args.reference)
+            if full_loop
+            else {k: version(k) for k in ("torch", "transformers", "peft", "tokenizers")}
         )
-        agreement(signature, device, "crossover versions, input and settings")
-        result = run(rank, cfg, args.batch, args.repeats, args.reference, device)
-        agreement(fingerprint_run(result), device, "crossover times, losses and final adapters")
+        worker_digest, benchmark_digest = args.sources
+        env = dict(
+            model=MODEL,
+            revision=REVISION,
+            seed=cfg.seed,
+            runtime=__version__,
+            platform=platform.platform(),
+            torch=str(torch.__version__),
+            threads=torch.get_num_threads(),
+            workers=2,
+            hosts=2 if args.plan else 1,
+            boot_digests=boots,
+            backend=dist.get_backend(),
+            versions=versions,
+            device=cfg.device,
+            dtype=cfg.dtype,
+            accelerator=accelerator,
+            worker_source_sha256=worker_digest,
+            benchmark_source_sha256=benchmark_digest,
+            global_batch=args.batch,
+            dataset=dict(
+                name="PolyAI/BANKING77",
+                revision=banking.REVISION,
+                rows=192,
+                sha256=split,
+            ),
+        )
+        env["settings_sha256"] = settings_digest(env, args.reference, args.repeats)
+        agreement(env["settings_sha256"], device, "crossover versions, input and settings")
+        if full_loop:
+            result = remote_reference.run(rank, cfg, args.batch, args.reference)
+        else:
+            result = run(rank, cfg, args.batch, args.repeats, args.reference, device)
+        agreement(fingerprint_run(result), device, "comparison results")
         if rank == 0 or args.supervised:
-            result["environment"] = dict(
-                model=MODEL,
-                revision=REVISION,
-                seed=cfg.seed,
-                runtime=__version__,
-                platform=platform.platform(),
-                torch=str(torch.__version__),
-                threads=1,
-                workers=2,
-                hosts=2 if args.plan else 1,
-                boot_digests=boots,
-                backend=dist.get_backend(),
-                versions=versions,
-                device=cfg.device,
-                dtype=cfg.dtype,
-                accelerator=accelerator,
-                settings_sha256=signature,
-                worker_source_sha256=worker_digest,
-                benchmark_source_sha256=benchmark_digest,
-                global_batch=args.batch,
-                dataset=dict(
-                    name="PolyAI/BANKING77",
-                    revision=banking.REVISION,
-                    rows=192,
-                    sha256=split,
-                ),
-            )
+            result["environment"] = env
             write_new(root / "output.json", result)
     finally:
         dist.destroy_process_group()
@@ -401,25 +407,38 @@ def main():
     p.add_argument("--port", type=int, help="private rendezvous port for --peers")
     p.add_argument(
         "--reference",
-        choices=("torch", "standard"),
+        choices=("torch", "standard", *remote_reference.BASELINES),
         default="torch",
-        help="compare to PyTorch or to the same RC2 update with prefix sharing disabled",
+        help="alternate updates with torch or standard, or compare full CPU training loops "
+        "on --cluster with ddp, trl, trl-shared or deepspeed",
     )
     p.add_argument(
         "--cluster",
         type=Path,
-        help="Blood job for topology only (two SSH hosts, one worker each, private IPv4 literals). "
-        "The fixed DDP experiment uses the benchmark flags, ignoring the job's training settings.",
+        help="Blood job with two SSH hosts, one worker each and private IPv4 literals. "
+        "Full-loop comparisons also use its data and output paths and worker timeout.",
     )
     p.add_argument(
         "--checkout", type=Path, help="absolute path to the same benchmark checkout on both peers"
     )
     p.add_argument("--launcher", type=Path, default=Path("bin/hematrain"))
-    p.add_argument("--timeout", type=int, default=3600, help="wall time limit for --cluster, in seconds")
+    p.add_argument("--timeout", type=int, default=3600, help="seconds per launch on --cluster")
+    p.add_argument("--diagnostic", type=Path, help="rejected full-loop loss traces without timings")
     p.add_argument("--supervised", nargs=2, help=argparse.SUPPRESS)
     args = p.parse_args()
     if args.repeats < 2 or args.repeats % 2:
         p.error("an even number of repeats is required")
+    full_loop = args.reference in remote_reference.BASELINES
+    if full_loop and (args.device != "cpu" or not (args.cluster or args.supervised)):
+        p.error("full-loop references require CPU and --cluster")
+    if args.diagnostic and (
+        not full_loop
+        or not args.cluster
+        or args.diagnostic.resolve() == args.report.resolve()
+        or os.path.lexists(args.diagnostic)
+        or not args.diagnostic.parent.is_dir()
+    ):
+        p.error("use a separate new diagnostic file for full-loop comparisons")
     if args.supervised:
         import threading
 
@@ -454,6 +473,16 @@ def main():
         TOKENIZERS_PARALLELISM="false",
         HF_HUB_OFFLINE="1",
     )
+    if full_loop:
+        os.environ.update(
+            LOCAL_WORLD_SIZE="1",
+            LOCAL_SIZE="1",
+            TRANSFORMERS_OFFLINE="1",
+            HF_HUB_DISABLE_TELEMETRY="1",
+            DO_NOT_TRACK="1",
+        )
+        if args.reference == "deepspeed":
+            os.environ["DS_ACCELERATOR"] = "cpu"
     read_model(args.model)
     from torch.multiprocessing import spawn
 

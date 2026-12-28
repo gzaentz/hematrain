@@ -65,7 +65,7 @@ def test_matched_trials_alternate_and_hide_hosts():
         nonlocal counter
         if args[0] == "cat":
             counter += 100
-            return str(counter)
+            return f"{counter} {counter}"
         assert args[0] == "python3"
         return json.dumps({"loss": 1.5, "tokens": 24, "examples": 8})
 
@@ -136,10 +136,10 @@ def test_network_comparison_accounts_for_block_scales(codec, bytes_per_step):
     assert spec["train"]["strategy"] == "ddp"
     assert spec["train"]["gradient_compression"] == codec
     events = fake_events(spec)
-    for invalid in (None, bytes_per_step - 1):
+    for invalid in (None, bytes_per_step - 1, bytes_per_step + 1, bytes_per_step + 4):
         events[0]["packed_gradient_bytes"] = invalid
         with pytest.raises(RuntimeError, match="payload"):
-            _verify(events, codec)
+            _verify(events, codec, pretrained=True)
     events[0]["packed_gradient_bytes"] = bytes_per_step
     assert _verify(events, codec)["logical_tensor_bytes_per_participant"] == 48 * bytes_per_step
 
@@ -197,7 +197,7 @@ def test_precision_workflow_isolates_seed_and_precision():
 
     def execute(peer, *args, **kwargs):
         if args[0] == "cat":
-            return str(next(counters))
+            return f"{next(counters)} {next(counters)}"
         assert len(kwargs["stdin"].splitlines()) == 160
         export, parent = args[-2:]
         assert not parent or parent in outputs
@@ -301,3 +301,23 @@ def test_reject_existing_report_before_starting_lab(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as err:
         network_lab.main()
     assert err.value.code == 2 and path.read_text() == "do not overwrite"
+
+
+@pytest.mark.parametrize("bad", ["0", "-1 2", "a b", "1 2 3", None])
+def test_counter_sample_needs_both_directions(bad):
+    from benchmarks.network import _counters
+
+    with pytest.raises(RuntimeError, match="counter"):
+        _counters(["a", "b"], lambda *args: bad)
+
+
+def test_traffic_cross_checks_transmit_and_receive():
+    from benchmarks.network import traffic
+
+    start = [dict(tx=10, rx=10)] * 2
+    end = [dict(tx=20_000_000, rx=18_000_000), dict(tx=18_000_001, rx=20_000_005)]
+    assert traffic(start, end)[1]["tx"] == 17_999_991
+    for value in (9, 10, 1_000_000):
+        end[1]["rx"] = value
+        with pytest.raises(RuntimeError, match="counter"):
+            traffic(start, end)

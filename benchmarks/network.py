@@ -69,21 +69,29 @@ print(json.dumps({"loss": loss_sum / count, "tokens": count, "examples": 8}))
 
 
 def _counters(peers, execute):
+    stats = "/sys/class/net/eth0/statistics"
     values = []
     for peer in peers:
-        row = {}
-        for direction in ("tx", "rx"):
-            path = f"/sys/class/net/eth0/statistics/{direction}_bytes"
-            value = execute(peer, "cat", path)
-            try:
-                value = int(value)
-            except (ValueError, TypeError) as exc:
-                raise RuntimeError(f"invalid {direction} interface counter") from exc
-            if value < 0:
-                raise RuntimeError(f"negative {direction} interface counter")
-            row[direction] = value
-        values.append(row)
+        raw = execute(peer, "cat", f"{stats}/tx_bytes", f"{stats}/rx_bytes")
+        try:
+            tx, rx = map(int, raw.split())
+        except (AttributeError, ValueError, TypeError) as exc:
+            raise RuntimeError("invalid interface counters") from exc
+        if min(tx, rx) < 0:
+            raise RuntimeError("negative interface counter")
+        values.append(dict(tx=tx, rx=rx))
     return values
+
+
+def valid_traffic(peers):
+    """Allow bounded control traffic and sampling skew between the two interfaces."""
+    if len(peers) != 2 or any(
+        type(p.get(k)) is not int or p[k] <= 0 for p in peers for k in ("tx", "rx")
+    ):
+        return False
+    return all(
+        math.isclose(peers[i]["tx"], peers[1 - i]["rx"], rel_tol=0.01, abs_tol=65536) for i in (0, 1)
+    )
 
 
 def traffic(before, after):
@@ -93,6 +101,8 @@ def traffic(before, after):
         if min(delta.values()) < 0:
             raise RuntimeError("interface counter reset during benchmark")
         deltas.append(delta)
+    if not valid_traffic(deltas):
+        raise RuntimeError("inconsistent two-peer interface counters")
     return deltas
 
 
@@ -168,7 +178,7 @@ def costs(events):
     }
 
 
-def _verify(events, strategy):
+def _verify(events, strategy, *, pretrained=False):
     if isinstance(events, dict):
         events = events.get("events")
     if not isinstance(events, list):
@@ -203,7 +213,14 @@ def _verify(events, strategy):
         payload = ready[0].get("packed_gradient_bytes")
         bits = 8 if strategy == "int8" else 12
         minimum = (bits * trainable + 7) // 8 + 4 * ((trainable + 255) // 256)
-        if type(payload) is not int or not minimum <= payload <= 6 * trainable:
+        # The pinned q/v matrices all contain whole 256-element scale blocks.
+        # Other shapes can add padding at parameter boundaries.
+        if (
+            type(payload) is not int
+            or not minimum <= payload <= 6 * trainable
+            or (payload - minimum) % 4
+            or (pretrained and payload != minimum)
+        ):
             raise RuntimeError("invalid compressed gradient payload")
     token_windows = []
     window_tokens = 0
@@ -275,7 +292,7 @@ def compare(job, peers, execute, launch, repeats=3, *, pretrained=False, candida
             events = launch("run", spec)
             elapsed = time.perf_counter() - start
             after = _counters(peers, execute)
-            verified = _verify(events, strategy)
+            verified = _verify(events, strategy, pretrained=pretrained)
             peer_bytes = traffic(before, after)
             raw = execute(
                 peers[0],

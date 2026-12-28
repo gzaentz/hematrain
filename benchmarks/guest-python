@@ -1,0 +1,23 @@
+#!/bin/sh
+# Install next to the reference venv's python. The production runtime stays
+# in /opt/ht/py. Only for the full-loop experiment in docs/vm-lab.md.
+set -eu
+umask 077
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 RAYON_NUM_THREADS=1 MAX_JOBS=1
+export HF_HUB_OFFLINE=1 HF_HUB_DISABLE_TELEMETRY=1 HF_HUB_DISABLE_PROGRESS_BARS=1
+if [ "${3:-}" = benchmarks.crossover ]; then
+    exec "${0%/*}/python" "$@"
+fi
+test "${2:-}" = hematrain.fleet
+base=/opt/ht/py/bin/python
+"$base" -c '
+import hashlib, json, torch
+from pathlib import Path
+
+boot = hashlib.sha256(Path("/proc/sys/kernel/random/boot_id").read_bytes()).hexdigest()
+threads = torch.get_num_threads()
+if threads != 1:
+    raise RuntimeError("expected one native thread")
+print(json.dumps(dict(event="guest_boot", digest=boot, threads=threads)))
+'
+exec "$base" "$@"

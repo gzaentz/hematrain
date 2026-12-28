@@ -91,6 +91,32 @@ def public_splits(path):
     return [[_record(i, code, text) for code, text in rows] for i, rows in enumerate(banking.load(path))]
 
 
+def directory_identity(digests):
+    """Rebuild the model identity from the checksums of files read by the worker."""
+    return hashlib.sha256(
+        b"".join(k.encode() + b"\0" + bytes.fromhex(v) for k, v in sorted(digests.items()))
+    ).hexdigest()
+
+
+def pinned_workload(cfg, runtime, source, *, release, batch, adapter=None):
+    """Predict the launcher's workload key without trusting a worker's ready message."""
+    shard = b"train.jsonl"
+    data = hashlib.sha256(
+        b"hematrain-jsonl-v1\0" + len(shard).to_bytes(8, "big") + shard + bytes.fromhex(source)
+    ).hexdigest()
+    spec = dict(
+        runtime=release,
+        config=cfg.identity(),
+        data=data,
+        base=directory_identity(DIGESTS),
+        adapter=adapter,
+        dependencies=runtime["dependencies"],
+        torch_build=runtime["torch"],
+        global_batch=batch,
+    )
+    return hashlib.sha256(json.dumps(spec, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def read_model(path):
     for name, expected in DIGESTS.items():
         with (path / name).open("rb") as stream:

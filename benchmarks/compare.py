@@ -36,7 +36,9 @@ def write_new(path, data):
         stream.write(payload)
 
 
-def validate_pair(native, reference, trial, diagnostic=None, *, baseline="trl", workload=None):
+def validate_pair(
+    native, reference, trial, diagnostic=None, *, baseline="trl", workload=None, environment=None
+):
     """Keep failure traces separate from accepted timing records."""
     work = ("samples", "steps", "warmup", "global_batch", "tokens")
     if any(native[k] != reference[k] for k in work):
@@ -83,6 +85,10 @@ def validate_pair(native, reference, trial, diagnostic=None, *, baseline="trl", 
             }
             if workload:
                 report["dataset"] = workload
+            if environment is not None:
+                report["environment"] = environment
+                report["native_worker"] = native["worker"]
+                report["native_boot_digests"] = native.get("boot_digests")
             if check_warmup:
                 report["hematrain_warmup"] = native["warmup_losses"]
                 report[baseline + "_warmup"] = reference["warmup_losses"]
@@ -392,6 +398,21 @@ def paired_rates(data, baseline):
     return {"ratios": ratios, "median": median(ratios), "wins": sum(x > 1 for x in ratios)}
 
 
+def medians(data):
+    return {
+        k: {
+            metric: median(row[metric] for row in runs)
+            for metric in (
+                "tokens_per_second",
+                "samples_per_second",
+                "peak_rss_bytes",
+                "peak_cuda_bytes",
+            )
+        }
+        for k, runs in data.items()
+    }
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--report", type=Path, required=True)
@@ -595,18 +616,7 @@ def main():
                 workload=dataset,
             )
             print(f"Verified pair {trial + 1} of {args.repeats}", flush=True)
-    summary = {
-        k: {
-            metric: median(row[metric] for row in runs)
-            for metric in (
-                "tokens_per_second",
-                "samples_per_second",
-                "peak_rss_bytes",
-                "peak_cuda_bytes",
-            )
-        }
-        for k, runs in data.items()
-    }
+    summary = medians(data)
     if args.device == "cuda":
         import torch
 

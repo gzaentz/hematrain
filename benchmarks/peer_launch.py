@@ -29,9 +29,12 @@ def sources():
         "banking",
         "compare",
         "crossover",
+        "fleet",
         "peer_launch",
         "pretrained",
+        "remote_reference",
         "torch_baseline",
+        "trl_baseline",
     )
     sha = hashlib.sha256()
     for name in files:
@@ -153,12 +156,15 @@ def collect(commands, timeout):
 
 
 def launch(args):
+    from . import remote_reference
     from .crossover import check_device, verify_peers, verify_trials
 
     plan = placement(args)
     check_device(args.device, args.dtype, plan)
     digests = sources()
+    if args.reference in remote_reference.BASELINES:
+        return remote_reference.launch(args, plan, digests)
     data = collect(commands(args, plan, digests), args.timeout)
-    verify_peers(data, args.batch, args.repeats, args.device, args.dtype, digests)
+    verify_peers(data, args.batch, args.repeats, args.device, args.dtype, digests, args.reference)
     verify_trials(data, args.batch, args.reference, args.repeats)
     return data

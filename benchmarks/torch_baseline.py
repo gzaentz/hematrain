@@ -130,7 +130,7 @@ def zero_engine(base, optimizer, cfg, cluster):
     return engine
 
 
-def run_baseline(cfg, cluster, warmup, *, zero2=False):
+def run_baseline(cfg, cluster, warmup, *, zero2=False, model_loader=None):
     """Measure optimizer updates only; initialization and warmup are excluded."""
     import torch
     import torch.distributed as dist
@@ -144,7 +144,7 @@ def run_baseline(cfg, cluster, warmup, *, zero2=False):
         or cfg.device != "cpu"
         or cfg.dtype != "float32"
         or cfg.strategy != "ddp"
-        or cluster["workers"] != 2
+        or cluster["workers"] * cluster.get("target_nodes", 1) != 2
         or dist.get_world_size() != 2
         or type(warmup) is not int
         or warmup < 0
@@ -162,14 +162,19 @@ def run_baseline(cfg, cluster, warmup, *, zero2=False):
     ):
         raise ValueError("global_batch must be a positive multiple of micro_batch * world")
 
-    base, tokenizer = load(cfg)
+    base, tokenizer = (model_loader or load)(cfg)
     params = [p for p in base.parameters() if p.requires_grad]
     optimizer = torch.optim.AdamW(params, lr=cfg.lr, weight_decay=0.0)
-    model = (
-        zero_engine(base, optimizer, cfg, cluster)
-        if zero2
-        else DistributedDataParallel(base, forward_sync_buffers=False, gradient_as_bucket_view=True)
-    )
+    if zero2:
+        model = zero_engine(base, optimizer, cfg, cluster)
+    elif cluster.get("target_nodes", 1) == 2:
+        # Same tensor agreement and DDP options on both hosts, including
+        # batched gradient copies. The optimizer and SFT loop stay independent.
+        from hematrain.distributed import wrap
+
+        model = wrap(base, cfg, torch.device("cpu"), {})
+    else:
+        model = DistributedDataParallel(base, forward_sync_buffers=False, gradient_as_bucket_view=True)
     model.train()
     torch.manual_seed(cfg.seed + rank)
     losses, warmup_losses, tokens = [], [], 0
