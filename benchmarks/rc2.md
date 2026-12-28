@@ -288,6 +288,57 @@ The [two-guest procedure](../docs/vm-lab.md) tests real SSH launch, Gloo and an 
 
 The controller checks distinct kernel boot digests on each timed launch. It cross-checks the number of launches against each guest’s log and reconstructs the expected workload identity from the six model files, the training shard, optimizer settings, seed and package versions. The scaling comparison uses the same identity with sharing on and off. For the interruption test, the policy fingerprint also covers the exported weights, configuration and manifest of the exact supervised adapter we graded.
 
+### One worker versus two
+
+We fixed the global batch at four, with two examples per microbatch. One worker accumulated twice. On two workers each rank processed one microbatch per update. The first 32 examples warm up each process. We time the next 160 examples through the optimizer, counting 320 target tokens and using the slower worker's clock. Whole-launch timing also includes startup, warmup, an extra save step, checkpoint, export and shutdown.
+
+| Same workload on both layouts | One guest tok/s | Two guests tok/s | Paired ratio | Range | Efficiency | Whole-launch ratio |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Sharing enabled](results/rc2/scale-shared.json) | 10.61 | 18.15 | 1.71× | 1.65–1.75× | 85.6% | 1.56× |
+| [Sharing disabled](results/rc2/scale-plain.json) | 7.75 | 13.04 | 1.69× | 1.57–1.74× | 84.7% | 1.58× |
+
+Adding the second guest reduced both times in all 12 pairs. Efficiency here divides the paired throughput ratio by two. Every step met the loss tolerance, with a maximum absolute difference below 0.000015. We ran all six sharing pairs before all six ordinary pairs. The table measures scaling **within each row**. Use the paired sharing tests for a comparison between settings.
+
+### Alternating PyTorch DDP updates
+
+The [crossover experiment](crossover.py) runs both learners in each process on the same tokenized rows. It alternates which learner updates first at every step and reverses that starting order across six repetitions. Both use FP32 weights and ordinary DDP over Gloo. The reference computes cross entropy at the selected positions without sharing. We report the sum of the slower rank’s time at each step, and separately the sum of process CPU time on both ranks. Loading, tokenization, saving and the eight or four warmup updates are excluded. These timings isolate the update, including synchronization.
+
+| Global batch | Input positions, plain → shared | Time ratio | Range | CPU time ratio | Faster updates | Largest relative adapter L2 error |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [4](results/rc2/vm-crossover-4.json) | 7,114 → 4,805 | 1.32× | 1.31–1.37× | 1.32× | 236 / 240 | 0.00000658 |
+| [8](results/rc2/vm-crossover-8.json) | 7,528 → 3,941 | 1.65× | 1.61–1.70× | 1.64× | 120 / 120 | 0.00000472 |
+
+The input counts include padding and cover one measured window across both ranks. Each window still trains on 320 target tokens. The elapsed and CPU ratios favored sharing in every window. Across all updates including warmup, the largest absolute loss difference was below 0.000011. The individual update counts describe these same 12 windows. Adjacent updates within a window are correlated.
+
+### Training loops on two guests
+
+These trials include the data stream and optimizer. Each arm starts new processes. We alternate order in six pairs per comparison, count the first 32 examples as warmup and time 160 examples with 320 target tokens. Loading, checkpointing and export fall outside this interval. The two guests use the same packages, one CPU thread per rank, the same seeded examples and a common NFS export. Each column of rates gives its own median. The ratio uses matched runs.
+
+| Reference | Batch | HemaTrain tok/s | Reference tok/s | Paired ratio | Range | Faster pairs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [PyTorch DDP](results/rc2/vm-ddp-4.json) | 4 | 15.27 | 11.40 | 1.36× | 1.23–1.45× | 6 / 6 |
+| [PyTorch DDP](results/rc2/vm-ddp-8.json) | 8 | 19.06 | 11.03 | 1.72× | 1.50–1.88× | 6 / 6 |
+| [DeepSpeed ZeRO-2](results/rc2/vm-deepspeed-4.json) | 4 | 17.09 | 12.65 | 1.35× | 1.28–1.37× | 6 / 6 |
+| [DeepSpeed ZeRO-2](results/rc2/vm-deepspeed-8.json) | 8 | 23.06 | 13.19 | 1.74× | 1.66–1.86× | 6 / 6 |
+| [TRL SFT loss](results/rc2/vm-trl-4-rejected.json) | 4 | — | — | Rejected | — | — |
+| [TRL SFT loss](results/rc2/vm-trl-8.json) | 8 | 21.23 | 9.69 | 2.24× | 2.09–2.30× | 6 / 6 |
+| [TRL loop with shared loss](results/rc2/vm-trl-shared-4.json) | 4 | 17.64 | 13.10 | 1.33× | 1.27–1.37× | 6 / 6 |
+| [TRL loop with shared loss](results/rc2/vm-trl-shared-8.json) | 8 | 23.84 | 14.08 | 1.69× | 1.62–1.71× | 6 / 6 |
+
+The [reference loops](torch_baseline.py) use ordinary unshared rows. The DDP settings match HemaTrain. DeepSpeed 0.20.4 partitions the gradients and optimizer with ZeRO-2. Only the LoRA tensors are trainable. [Both TRL variants](trl_baseline.py) adapt the input stream and count valid targets globally. The first calls TRL 1.20.0’s own SFT loss. The last two rows replace it with HemaTrain’s selected-target loss, bypassing TRL’s head and associated metrics. Those rows answer a narrower question about the loop.
+
+At four examples per update the first pair with TRL’s loss missed tolerance at 11 of 48 steps, starting at step 35, just as on the Mac. The largest difference was 0.000622. The controller stopped and recorded the losses without timings. At batch eight the maximum difference was below 0.00007475 and every pair passed. The absolute rates vary between sessions even for HemaTrain, so compare within rows. The DeepSpeed CPU build did not use asynchronous disk I/O, which this warm window does not exercise.
+
+### Additional test of policy learning
+
+The three-epoch SFT adapter already answered 149 of the 160 official test queries correctly. The comparison on that test set motivates this additional experiment. We fixed the protocol below on 28 December before grading any of the reserved examples or training the one-epoch policy. We keep the original runs and their threshold.
+
+1. Train an additional starting adapter from the same base and seed 42. Stop after **one complete supervised epoch** (48 updates on 192 examples). Check its first 48 losses against the three-epoch run. No selection among intermediate checkpoints.
+2. Run exactly the same two GRPO loops from the new adapter. Keep all seeds 42–47, order, prompt batches, rewards, learning rates, sampling settings, eight rollout batches and 16 updates. The original 144/160 final quality floor still gates timing comparisons on the official test. The additional experiment's purpose is to measure learning.
+3. Reserve **all 347** remaining normalized BANKING77 training examples from these four classes. They are outside the 192 supervised examples, the 32 policy prompts and the 160 official test cases. In A–D order their counts are 97, 83, 56 and 111. Preserve source order within class. The JSONL digest after prompt formatting is `94132397ae7b1cd3b9e92c7762230cd4ff605afd9f7e9bcf9acc2ddcea2eb4eb`. This is a local holdout drawn from the upstream training partition. We cannot exclude exposure during pretraining.
+4. After all policy runs, grade both starting adapters and all 24 final adapters on that holdout. Use the stock greedy code-and-EOS check and mean target negative log likelihood (NLL) for the two target tokens. Report fixes and regressions relative to the appropriate starting adapter. Count each question once per seed. Show class-balanced accuracy by averaging the exact-answer fractions across the four classes.
+5. For each trainer and starting point, call the direction consistent only if **at least five of six seeds** improve class-balanced accuracy, the mean class-balanced accuracy increases, and mean NLL decreases. This is a descriptive check. The seeds share questions and a starting model, so the repeated scores do not enlarge the sample of distinct questions. Report failures and every seed. No changes to the training recipe after looking at these grades.
+
 ## Reproduce RC2
 
 Use the [source environment and compiler](../docs/release.md#local-release-gate). Stage the pinned snapshot, public BANKING77 files and dedicated ZeRO environment using the [download and environment commands](README.md#reproduction). Run one experiment at a time. All measurements below use one CPU thread per rank. Choose fresh filenames. Keep raw traces even when a timing comparison fails.
