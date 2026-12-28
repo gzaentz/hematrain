@@ -127,3 +127,48 @@ def test_report_reconstructs_committed_trace_before_counting_completions():
         with pytest.raises(ValueError, match="recovery"):
             report.check_drill_trajectory(raw, "grpo", "recovery")
         events[index][key] = old
+
+
+def test_guest_report_binds_policy_to_supervised_export_and_every_step():
+    record = report.read("rc2/vm-loss")
+    assert report.check_guest_run(record)["completions"] == 256
+    removed = record["sft"]["steps"].pop()
+    with pytest.raises(ValueError, match="vm-loss"):
+        report.check_guest_run(record)
+    record["sft"]["steps"].append(removed)
+    parent = record["assessment"]["shared"]
+    parent["adapter_sha256"] = "1" * 64
+    parent["manifest"]["files"]["adapter_model.safetensors"]["sha256"] = parent["adapter_sha256"]
+    with pytest.raises(ValueError, match="vm-loss"):
+        report.check_guest_run(record)
+
+
+def test_scaling_rejects_substituted_controller_or_guest_measurements(monkeypatch):
+    read = report.read
+    trial = read("rc2/scale-plain")
+    monkeypatch.setattr(report, "read", lambda k: trial if k == "rc2/scale-plain" else read(k))
+    assert report.scaling()["plain"]["file"] == "rc2/scale-plain"
+    original = trial["environment"]["workload"]
+    trial["environment"]["workload"] = "a" * 64
+    with pytest.raises(ValueError, match="scale-plain"):
+        report.scaling()
+    trial["environment"]["workload"] = original
+    trial["runs"]["standard"][0]["boot_digests"] = ["f" * 64]
+    with pytest.raises(ValueError, match="scale-plain"):
+        report.scaling()
+
+
+def test_rejected_guest_comparison_still_needs_its_rank_proof(monkeypatch):
+    read = report.read
+    key = "rc2/vm-trl-4-rejected"
+    trace = read(key)
+    monkeypatch.setattr(report, "read", lambda name: trace if name == key else read(name))
+    diagnostic = report.guest_reference("trl", 4)
+    assert diagnostic["rejected"] and "median" not in diagnostic
+    trace["native_sources"][0] = "a" * 64
+    with pytest.raises(ValueError, match="vm-trl-4"):
+        report.guest_reference("trl", 4)
+    trace["native_sources"][0] = report.RC2_WORKER
+    trace["mismatched_steps"].pop()
+    with pytest.raises(ValueError, match="vm-trl-4"):
+        report.guest_reference("trl", 4)

@@ -13,13 +13,33 @@ from statistics import median
 from . import banking
 from .compare import ATOL, RTOL, paired_rates, validate_pair
 from .fleet import launch_ratios
-from .pretrained import DIGESTS, MODEL, REVISION
+from .network import valid_traffic
+from .pretrained import DIGESTS, MODEL, REVISION, directory_identity, pinned_workload
 from .rollout import GENERATIONS, LENGTH, MAX_LOG_GAP, MAX_TV, MODES
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "benchmarks/results"
 REPORT = ROOT / "docs/evidence.html"
-BANK_TRAIN_HASH = "047af85cb2614eccf4f938156e06d4928b916de2c69ace4c54ee8e0fcc167234"
+# Mac results predate the Linux CPU suffix optimization.
+POLICY_WORKER = "02f90adbe30d009b140b88556cc1e4296c9304f6d66d1b3bf7cf6460592aa428"
+RC2_WORKER = "2ffc6d9f94019499ca981795083a00bdb5e63b72c1c4a08e44901e6563ae7281"
+RC2_CROSSOVER = "cd028c92cce8f93e3597222e62f86eeffe161ef584ccff708a7ed4784b2919df"
+# First run preceded the switch to select a one-epoch starting point.
+RC2_ONLINE_INITIAL = "7dd32272ed5da671c391e04b19b17d752e05a20e056b3beefdd476af67ddb47d"
+RC2_ONLINE = "0d515f6108e16810ddc5c6647d15947b27f3441abe419445a71bffd84e5dd702"
+# CPU wheel and dependencies pinned in tests/Dockerfile. The worker's
+# workload digest includes both the distribution version and Torch build.
+LAB_RUNTIME = dict(
+    torch="2.16.0+cpu",
+    dependencies=dict(
+        torch="2.16.0+cpu",
+        transformers="5.27.1",
+        peft="0.22.0",
+        tokenizers="0.23.3",
+        accelerate="1.16.0",
+    ),
+)
+BANK_TRAIN_HASH = banking.SFT_SHA256
 BANK_RL_HASH = "4bffd5adf45d94e7748bb54ea2e42ec5ced9677ce9d35a6858e8d32b7138740c"
 BANK_TEST_HASH = "a0bed34f8e98d233e914c8fc00feb1cdf4b21136d5f214df0f37df5d209dda46"
 BANK_TRAIN = dict(name="PolyAI/BANKING77", revision=banking.REVISION, rows=192, sha256=BANK_TRAIN_HASH)
@@ -57,12 +77,14 @@ def throughput(name, workers, count, *, baseline="trl", public=False, batch=4, p
         if baseline == "deepspeed":
             require(env["versions"]["deepspeed"] == "0.20.4", name)
             require(
-                (b["zero_stage"], b["partitions"], b["updates"], b["skipped_steps"]) == (2, [2], 48, 0),
+                (b["zero_stage"], b["partitions"], b["updates"], b["skipped_steps"])
+                == (2, [2], 192 // batch, 0),
                 name,
             )
-        if baseline == "trl-shared":
+        if public and baseline in ("trl-shared", "trl"):
             require(env["versions"]["trl"] == "1.20.0", name)
-            require(b["loss_implementation"] == "hematrain" and b["updates"] == 48, name)
+            expected = "trl" if baseline == "trl" else "hematrain"
+            require(b["loss_implementation"] == expected and b["updates"] == 192 // batch, name)
     result = {"max_gap": max(differences), "count": count}
     warmup = 8 if workers == 2 else 12
     steps = 40 if baseline != "trl" or public else 8 if workers == 2 else 100
@@ -93,16 +115,17 @@ def throughput(name, workers, count, *, baseline="trl", public=False, batch=4, p
     return result
 
 
-def rejected_pair(entry, baseline, name):
+def rejected_pair(entry, baseline, name, batch=4):
     require(entry["accepted"] is False and entry["dataset"] == BANK_TRAIN, name)
     require(
-        entry["work"] == dict(warmup=8, steps=40, global_batch=4, samples=160, tokens=320),
+        entry["work"]
+        == dict(warmup=32 // batch, steps=160 // batch, global_batch=batch, samples=160, tokens=320),
         name,
     )
     require((entry["rtol"], entry["atol"]) == (RTOL, ATOL), name)
     require(not any("second" in k for k in entry), name)
     a, b = (entry[k + "_warmup"] + entry[k] for k in ("hematrain", baseline))
-    require(len(a) == len(b) == 48, name)
+    require(len(a) == len(b) == 192 // batch, name)
     pairs = list(zip(a, b, strict=True))
     bad = [i for i, (x, y) in enumerate(pairs, 1) if not math.isclose(x, y, rel_tol=RTOL, abs_tol=ATOL)]
     gap = max(abs(x - y) for x, y in pairs)
@@ -121,6 +144,9 @@ def public_throughput(*, rc2=False):
             "sft-rc1": "previous",
             "sft-b8-pytorch": "torch",
             "sft-b8-rc1": "previous",
+            "sft-b8-trl": "trl",
+            "sft-b8-trl-repeat": "trl",
+            "sft-b8-zero": "deepspeed",
             "grpo-rc1": "previous",
             "sft-zero": "deepspeed",
             "sft-trl": "trl",
@@ -135,8 +161,8 @@ def public_throughput(*, rc2=False):
         entry = read(have[0])
         policy, batch = key == "grpo-rc1", 8 if "-b8-" in key else 4
         if have[0] == rejected:
-            require(not policy and batch == 4 and baseline == "trl", name)
-            results[key] = rejected_pair(entry, baseline, rejected)
+            require(not policy and baseline == "trl", name)
+            results[key] = rejected_pair(entry, baseline, rejected, batch)
             continue
         env = entry["environment"]
         require(env["dataset"] == (BANK_RL if policy else BANK_TRAIN), name)
@@ -298,7 +324,10 @@ def network(name, *, limited, pretrained, candidate="diloco"):
                 require(pretrained and r["trainable_parameters"] == 460800, name)
                 size = 460800 * int(kind[3:]) // 8 + 4 * 1800
             require(r["logical_tensor_bytes_per_participant"] == size * r["synchronizations"], name)
-            require(r["tx_bytes"] == sum(item["tx"] for item in r["peer_interface_bytes"]), name)
+            stats = r["peer_interface_bytes"]
+            require(valid_traffic(stats), name)
+            for direction in ("tx", "rx"):
+                require(r[direction + "_bytes"] == sum(p[direction] for p in stats), name)
             require(0 < r["training_seconds"] < r["elapsed_seconds"], name)
             require(
                 len(r["checkpoint_times"]) == 3
@@ -664,7 +693,7 @@ def paired_switch(
     entry, *, mode, name, switch="prefix_sharing", pairs=6, hosts=2, warmup=None, steps=None
 ):
     env = entry["environment"]
-    strategy = "fsdp" if switch == "retain_rollout_weights" else "ddp"
+    strategy = "fsdp" if switch in ("retain_rollout_weights", "full_retention") else "ddp"
     scaling = switch == "scale_out"
     require(
         entry["switch"] == switch
@@ -736,6 +765,204 @@ def paired_switch(
     return result
 
 
+def precision_study(*, share=False):
+    """Admit a paired time ratio only if both arms clear the fixed final quality floor."""
+    name = "rc2/linux-fp16-prefix" if share else "rc2/linux-precision"
+    raw = read(name)
+    check_lab_build(raw, name)
+    links = raw["egress_discipline"]
+    study = raw["precision"]
+    require(
+        len(links) == 2
+        and all("5Mbit" in link and "20ms" in link for link in links)
+        and (study["snapshot"], study["revision"]) == (MODEL, REVISION)
+        and (study["dataset"], study["dataset_revision"]) == (BANK_TRAIN["name"], banking.REVISION)
+        and study["sha256"] == [BANK_TRAIN_HASH, BANK_RL_HASH]
+        and study["minimum_final_exact"] == 144,
+        name,
+    )
+    arms = ("fp16", "fp16-prefix") if share else ("ddp", "fp16")
+    order = [(seed, arm) for seed in (42, 43, 44) for arm in (arms if seed != 43 else arms[::-1])]
+    expected = {r["seed"]: r for r in read("rc2/banking")}
+    rows = []
+    for trial, (seed, arm) in zip(study["trials"], order, strict=True):
+        require((trial["seed"], trial["arm"]) == (seed, arm), name)
+        grade, parent, elapsed, tx = [], None, 0, 0
+        for phase, control in (("sft", "ddp"), ("grpo", "grpo")):
+            record, policy = trial[phase], phase == "grpo"
+            cfg = dict(
+                expected[seed][control]["settings"],
+                async_checkpoint=False,
+                timeout_seconds=300,
+                shards=["train.jsonl"],
+                data="/shared/rollouts" if policy else "/shared/tickets",
+                model="/shared/snapshot",
+                device="cpu",
+                dtype="float32",
+            )
+            if arm != "ddp":
+                cfg["gradient_compression"] = "fp16"
+            if arm == "fp16-prefix":
+                cfg["prefix_sharing"] = True
+            steps = cfg["steps"]
+            worker = record["worker"]
+            require(
+                record["settings"] == cfg
+                and worker
+                == dict(
+                    runtime="0.1.0rc2",
+                    strategy="ddp",
+                    world=2,
+                    device="cpu",
+                    backend="gloo",
+                    accelerator=None,
+                    dtype="float32",
+                    mode=phase,
+                    trainable=460800,
+                    total=expected[seed][control]["total"],
+                    global_batch=4,
+                    workload=worker["workload"],
+                    gradient_compression=cfg.get("gradient_compression", "none"),
+                ),
+                name,
+            )
+            require(
+                record["test_sha256"] == BANK_TEST_HASH
+                and record["input_sha256"] == (BANK_RL_HASH if policy else BANK_TRAIN_HASH)
+                and record["samples"] == steps * 4
+                and record["completions"] == (128 if policy else 0)
+                and (128 <= record["tokens"] <= 512 if policy else record["tokens"] == 1152)
+                and record["checkpoints"]
+                == list(range(cfg["checkpoint_every"], steps + 1, cfg["checkpoint_every"]))
+                and len(record["losses"]) == steps
+                and all(map(math.isfinite, record["losses"]))
+                and 0 < record["nonzero_gradients"] <= steps
+                and (0 < record["mixed_groups"] <= 32 if policy else record["mixed_groups"] == 0)
+                and 0 < record["training_seconds"] < record["launch_seconds"] < math.inf
+                and 0 < record["evaluation_seconds"] < math.inf
+                and record["peak_rss_bytes"] > 0
+                and record["initial_adapter_sha256"] == parent,
+                name,
+            )
+            parent = record["adapter_sha256"]
+            marker = record["manifest"]
+            source = adapter_identity(trial["sft"]["manifest"]) if policy else None
+            require(
+                public_identity(dict(cfg, prefix_sharing=False), LAB_RUNTIME, adapter=source)
+                == worker["workload"]
+                and public_identity(cfg, LAB_RUNTIME, adapter=source) == marker["run_fingerprint"]
+                and marker["step"] == steps
+                and marker["base_id"] == directory_identity(DIGESTS)
+                and marker["files"]["adapter_model.safetensors"]["sha256"] == parent,
+                name,
+            )
+            for digest in (parent, worker["workload"]):
+                require(len(digest) == 64 and all(c in "0123456789abcdef" for c in digest), name)
+            stats = record["peer_interface_bytes"]
+            require(valid_traffic(stats), name)
+            tx += sum(p["tx"] for p in stats)
+            elapsed += record["launch_seconds"] + record["evaluation_seconds"]
+            require(record["evaluation"]["checked_generations"] == 160, name)
+            grade.append(check_scores(record["evaluation"], 160, name)[0])
+        rows.append(dict(seed=seed, arm=arm, elapsed=elapsed, tx=tx, sft=grade[0], final=grade[1]))
+    eligible = all(r["final"] >= study["minimum_final_exact"] for r in rows)
+    ordinary, half = ([r for r in rows if r["arm"] == k] for k in arms)
+    paired = (
+        [a["elapsed"] / b["elapsed"] for a, b in zip(ordinary, half, strict=True)] if eligible else []
+    )
+    return dict(rows=rows, paired=paired, target=study["minimum_final_exact"])
+
+
+def cpu_projection():
+    """One-worker Linux memory traces and a separate same-wheel two-rank replay."""
+    name = "rc2/linux-projection"
+    data = read(name)
+    replay = read("rc2/linux-replay")
+    check_lab_build(replay, "rc2/linux-replay")
+    seed = next(r for r in read("rc2/banking") if r["seed"] == 42)
+    for run in (data, replay):
+        require(
+            run["model"] == MODEL
+            and run["micro_batch"] == 2
+            and run["max_new_tokens"] == 4
+            and not run["prefix_sharing"]
+            and run["input_sha256"] == BANK_RL_HASH
+            and run["initial_adapter_sha256"] == seed["ddp"]["adapter_sha256"]
+            and run["worker_sha256"] == replay["worker_sha256"],
+            name,
+        )
+    original = data["original"]
+    require(
+        data["global_batch"] == data["policy_updates"] == 2
+        and data["generations"] == 4
+        and data["original_sha256"] != data["worker_sha256"]
+        and len(original["action_sha256"]) == 64,
+        name,
+    )
+    peaks = []
+    for key in ("original", "original_with_MALLOC_MMAP_THRESHOLD_131072", "contiguous"):
+        trace = data[key]
+        high, post = trace["peak_mib"], trace["post_step_mib"]
+        require(
+            len(high) == len(post) == len(trace["losses"]) == 9
+            and high == sorted(high)
+            and all(h >= p > 0 for h, p in zip(high, post, strict=True))
+            and trace["action_sha256"] == original["action_sha256"]
+            and all(
+                math.isfinite(v) and math.isclose(v, u, rel_tol=RTOL, abs_tol=ATOL)
+                for u, v in zip(original["losses"], trace["losses"], strict=True)
+            ),
+            name,
+        )
+        peaks.append(max(high))
+    require(
+        replay["mode"] == "grpo"
+        and replay["signal"] == "SIGKILL"
+        and replay["strategy"] == "ddp"
+        and replay["gradient_compression"] == "none"
+        and replay["world"] == 2
+        and replay["async_checkpoint"]
+        and replay["resumed_step"] == 4 < replay["after_step"] < 12
+        and replay["adapter_tensors"] == 120
+        and len(replay["losses"]) == replay["final_step"] == 12
+        and all(map(math.isfinite, replay["losses"]))
+        and set(replay["exact_match"])
+        == {"adapter", "optimizer", "rng", "data_cursor", "export", "losses"}
+        and 0 < replay["restart_seconds"] < math.inf,
+        "rc2/linux-replay",
+    )
+    repeat = read("rc2/linux-repeat")
+    controls = repeat["runs"]
+    for key, sha in (("original", data["original_sha256"]), ("contiguous", data["worker_sha256"])):
+        run = controls[key]
+        require(
+            run["worker_sha256"] == sha
+            and run["ready"] == controls["original"]["ready"]
+            and run["ready"]["world"] == 1
+            and run["ready"]["global_batch"] == data["global_batch"]
+            and run["losses"] == data[key]["losses"]
+            and run["action_sha256"] == data[key]["action_sha256"]
+            and run["peak_rss_bytes"] > 0,
+            "rc2/linux-repeat",
+        )
+    # The direct invocation of tools/recovery.py omits the lab wrapper's provenance.
+    metadata = {
+        "launcher_sha256",
+        "worker_sha256",
+        "initial_adapter_sha256",
+        "input_sha256",
+        "model",
+        "environment",
+    }
+    expected = {k: v for k, v in replay.items() if k not in metadata}
+    seconds = repeat["replay"]["restart_seconds"]
+    require(
+        repeat["replay"] == dict(expected, restart_seconds=seconds) and 0 < seconds < math.inf,
+        "rc2/linux-repeat",
+    )
+    return dict(peaks=peaks, restart=replay["restart_seconds"], after=replay["after_step"])
+
+
 def linux_prefix():
     name = "rc2/linux-prefix"
     raw = read(name)
@@ -748,7 +975,8 @@ def linux_prefix():
         and (entry["dataset"], entry["dataset_revision"]) == (BANK_TRAIN["name"], banking.REVISION)
         and entry["sha256"] == [BANK_TRAIN_HASH, BANK_RL_HASH]
         and entry["initial_sft_steps"] == 144
-        and entry["initial_sft_seed"] == 42,
+        and entry["initial_sft_seed"] == 42
+        and entry["sft"]["environment"]["workload"] == guest_identity(LAB_RUNTIME, scale=True),
         name,
     )
     return {mode: paired_switch(entry[mode], mode=mode, name=name) for mode in ("sft", "grpo")}
@@ -770,57 +998,222 @@ def crossover(batch, reference="torch", *, guests=False):
         and env["dataset"] == BANK_TRAIN,
         name,
     )
-    runs = raw["runs"]
-    require(len(runs["hematrain"]) == 6, name)
-    for i, (a, b) in enumerate(zip(runs["hematrain"], runs[reference], strict=True), 1):
-        validate_pair(a, b, i, baseline=reference)
-        for r in (a, b):
-            require(
-                r["global_batch"] == batch
-                and r["tokens"] == 320
-                and r["samples"] == 160
-                and r["warmup"] == 32 // batch
-                and r["steps"] == len(r["step_seconds"]) == 160 // batch
-                and all(0 < t < math.inf for t in r["step_seconds"])
-                and sum(r["step_seconds"]) == r["seconds"]
-                and r["tokens_per_second"] == 320 / r["seconds"],
-                name,
-            )
-    pairs = paired_rates(runs, reference)
-    require(pairs == raw["paired"], name)
+    from .crossover import verify_peers, verify_trials
+
+    cpu = verify_trials(raw, batch, reference, 6)
     sizes = raw["positions"]
-    require(0 < sizes["shared"] < sizes["rows"] and 0 < sizes["packed_batches"] <= 320 // batch, name)
-    result = dict(file=name, **sizes, **pairs)
+    result = dict(file=name, **sizes, **raw["paired"])
     if guests:
-        from .crossover import check_peer_digests
-
+        verify_peers(raw, batch, 6, "cpu", "float32", (RC2_WORKER, RC2_CROSSOVER))
         require(
-            env["dtype"] == "float32"
-            and env["accelerator"] is None
-            and len(env["settings_sha256"]) == 64
-            and len(env["worker_source_sha256"]) == 64,
-            name,
-        )
-
-        check_peer_digests(env["boot_digests"])
-        checks = raw["adapter_checks"]
-        require(
-            env["hosts"] == 2
-            and env["boot_digests"] == read("rc2/vm-loss")["boot_digests"]
-            and env["backend"] == "gloo"
-            and env["platform"].startswith("Linux-")
-            and len(checks) == 6
-            and all(
-                c["elements"] == 460800
-                and 0 <= c["relative_l2"] <= 1e-3
-                and 0 <= c["max_abs"] < math.inf
-                for c in checks
-            )
+            env["boot_digests"] == read("rc2/vm-loss")["boot_digests"]
             and sizes == read(f"rc2/crossover-{batch}")["positions"],
             name,
         )
-        result["max_relative_l2"] = max(c["relative_l2"] for c in checks)
+        result.update(process_ratio=median(cpu), process_wins=sum(x > 1 for x in cpu))
+        result["max_relative_l2"] = max(c["relative_l2"] for c in raw["adapter_checks"])
     return result
+
+
+def guest_reference(reference, batch):
+    """Rebuild both rank summaries, losses and ratios on the witnessed two-host placement."""
+    from .crossover import verify_environment
+    from .remote_reference import BASELINES, PINS, checked_result, workload
+
+    key = f"rc2/vm-{reference}-{batch}"
+    names = [n for n in (key, key + "-rejected") if (RESULTS / (n + ".json")).is_file()]
+    require(len(names) == 1, key)
+    name = names[0]
+    entry = read(name)
+    env = entry["environment"]
+    verify_environment(env, batch, "cpu", "float32", (RC2_WORKER, RC2_CROSSOVER), reference, 6)
+    guest = read("rc2/vm-loss")
+    expected = dict(guest["runtime"]["dependencies"])
+    label = BASELINES[reference]
+    if label == "deepspeed":
+        expected["deepspeed"] = PINS[label]
+    if label.startswith("trl"):
+        expected.update(trl=PINS["trl"], datasets=PINS["datasets"])
+    require(
+        env["boot_digests"] == guest["boot_digests"]
+        and env["versions"] == expected
+        and env["torch"] == guest["runtime"]["torch"],
+        name,
+    )
+    worker = dict(
+        runtime="0.1.0rc2",
+        workload=workload(env),
+        device="cpu",
+        backend="gloo",
+        accelerator=None,
+        dtype="float32",
+        strategy="ddp",
+        world=2,
+        mode="sft",
+        trainable=460800,
+        total=134975808,
+        global_batch=batch,
+        gradient_compression="none",
+    )
+    boots = sorted(env["boot_digests"])
+    if name != key:
+        require(
+            entry["native_worker"] == worker
+            and entry["native_boot_digests"] == boots
+            and entry["native_sources"] == [RC2_WORKER] * 2
+            and entry["native_threads"] == [1, 1]
+            and 1 <= entry["trial"] <= 6,
+            name,
+        )
+        return rejected_pair(entry, label, name, batch)
+    result = throughput(name, 2, 6, baseline=label, public=True, batch=batch)
+    runs = entry["runs"]
+    for row in runs["hematrain"]:
+        checked_window(row, name, policy=False, batch=batch)
+        require(
+            row["worker"] == worker
+            and row["threads"] == [1, 1]
+            and row["sources"] == [RC2_WORKER] * 2
+            and row["boot_digests"] == boots
+            and row["prefix_sharing"]
+            and not row["retain_rollout_weights"],
+            name,
+        )
+    require(
+        [checked_result(ranks, label, batch) for ranks in entry["ranks"]] == runs[label]
+        and paired_rates(runs, label) == entry["paired"],
+        name,
+    )
+    return dict(
+        file=name,
+        gap=result["max_gap"],
+        native=result["hematrain"]["tokens_per_second"],
+        reference=result[label]["tokens_per_second"],
+        **entry["paired"],
+    )
+
+
+def early_checkpoint(raw, guest, name):
+    """Check the one-epoch export against the first 48 updates of the three-epoch run."""
+    events = raw["supervised"]
+    marker = raw["parent"]["manifest"]
+    boots = [e for e in events if e["event"] == "guest_boot"]
+    done = events[-1]
+    require(
+        sorted(b["digest"] for b in boots) == sorted(guest["boot_digests"])
+        and all(b["threads"] == 1 and b["source"] == RC2_WORKER for b in boots)
+        and [e for e in events if e["event"] == "ready"] == [guest["sft"]["ready"]]
+        and done["event"] == "done"
+        and done["step"] == marker["step"] == 48
+        and done["resumed_from"] == 0
+        and done["adapter"] == "/mnt/ht/early/adapter-000000000048"
+        and done["samples"] == 192
+        and done["tokens"] == 384
+        and marker["base_id"] == directory_identity(DIGESTS)
+        and marker["run_fingerprint"] == guest_identity(guest["runtime"])
+        and marker["files"]["adapter_model.safetensors"]["sha256"] == raw["parent"]["adapter_sha256"],
+        name,
+    )
+    steps = [e for e in events if e["event"] == "step"]
+    require(len(steps) == 48, name)
+    fields = ("attempt", "world", "step", "cursor", "tokens", "loss", "checkpoint_requested")
+    for a, b in zip(steps, guest["sft"]["steps"][:48], strict=True):
+        require(all(a[k] == b[k] for k in fields), name)
+
+
+def guest_online(sft_steps=144):
+    """This is a budget-matched workflow, with independently generated actions."""
+    from .holdout import FILES
+    from .online import summarize
+
+    name = "rc2/" + FILES[sft_steps]
+    raw = read(name)
+    guest = read("rc2/vm-loss")
+    source = RC2_ONLINE_INITIAL if sft_steps == 144 else RC2_ONLINE
+    require(raw["sources"] == [RC2_WORKER, source], name)
+    if sft_steps == 144:
+        require(raw["parent"] == guest["assessment"]["shared"], name)
+    else:
+        early_checkpoint(raw, guest, name)
+    check_scores(raw["parent"]["evaluation"], 160, name)
+    require(raw["parent"]["evaluation"]["checked_generations"] == 160, name)
+    expected = {**guest["runtime"]["dependencies"], "trl": "1.20.0", "datasets": "5.2.0"}
+    trl_source = read("rc2/policy")["environment"]["trl_source_sha256"]
+    for t in raw["trials"]:
+        ranks = t["trl"]["ranks"]
+        require(all(r["trl_source_sha256"] == trl_source for r in ranks), name)
+        require(
+            [r["boot"] for r in ranks] == guest["boot_digests"]
+            and all(
+                r["versions"] == expected and r["torch"] == guest["runtime"]["torch"] for r in ranks
+            ),
+            name,
+        )
+    return summarize(raw)
+
+
+def ordinary_policy():
+    """Untimed replay of each weak starting policy with sharing switched off."""
+    from .online import settings
+
+    name = "rc2/vm-ordinary"
+    ordinary = read(name)
+    early = read("rc2/vm-online-48")
+    guest = read("rc2/vm-loss")
+    parent = adapter_identity(early["parent"]["manifest"])
+    result = []
+    for a, pair in zip(ordinary, early["trials"], strict=True):
+        b = pair["hematrain"]
+        seed = pair["seed"]
+        identity = public_identity(settings(seed, False), guest["runtime"], adapter=parent)
+        files = a["manifest"]["files"]
+        require(
+            a["seed"] == seed
+            and a["ready"] == dict(b["ready"], prefix_sharing=False, fingerprint=identity)
+            and a["manifest"]["run_fingerprint"] == identity
+            and a["manifest"]["base_id"] == b["manifest"]["base_id"]
+            and a["manifest"]["step"] == 8
+            and files["adapter_model.safetensors"]["sha256"] == a["adapter_sha256"]
+            and sorted(e["digest"] for e in a["boots"]) == sorted(guest["boot_digests"])
+            and all(e["threads"] == 1 and e["source"] == RC2_WORKER for e in a["boots"]),
+            name,
+        )
+        check_scores(a["evaluation"], 160, name)
+        require(a["evaluation"]["checked_generations"] == 160, name)
+        differences = []
+        rewards = lengths = 0
+        for x, y in zip(a["steps"], b["steps"], strict=True):
+            same = ("attempt", "world", "step", "cursor", "committed", "sequence_count")
+            require(
+                all(x[k] == y[k] for k in same)
+                and math.isfinite(x["loss"])
+                and 0 <= x["reward_mean"] <= 1
+                and 16 <= x["tokens"] <= 64,
+                name,
+            )
+            differences.append(abs(x["loss"] - y["loss"]))
+            rewards += x["reward_mean"] != y["reward_mean"]
+            lengths += x["tokens"] != y["tokens"]
+        outcomes = zip(a["evaluation"]["outcomes"], b["evaluation"]["outcomes"], strict=True)
+        result.append(
+            dict(
+                seed=seed,
+                ordinary=a["evaluation"]["exact_with_eos"],
+                shared=b["evaluation"]["exact_with_eos"],
+                changed=sum(x != y for x, y in outcomes),
+                gap=max(differences),
+                rewards_changed=rewards,
+                token_counts_changed=lengths,
+            )
+        )
+    return result
+
+
+def policy_holdout():
+    from .holdout import FILES, summarize
+
+    runs = {step: read("rc2/" + file) for step, file in FILES.items()}
+    return summarize(read("rc2/vm-holdout"), runs)
 
 
 def long_prompt():
@@ -1064,15 +1457,16 @@ def release_drills():
     return receipts
 
 
-def shard_control(*, budgeted=False):
-    name = "rc2/budgeted" if budgeted else "rc2/sharded"
+def shard_control(kind="sharded"):
+    direct = kind == "full-vs-budget"
+    name = "rc2/" + kind
     raw = read(name)
     summary = paired_switch(
         raw,
         name=name,
         mode="grpo",
-        switch="retain_rollout_weights",
-        pairs=4,
+        switch="full_retention" if direct else "retain_rollout_weights",
+        pairs=6 if direct else 4,
         hosts=1,
         warmup=2,
         steps=6,
@@ -1090,8 +1484,10 @@ def shard_control(*, budgeted=False):
         ),
         name,
     )
-    if budgeted:
-        plan = runs["hematrain"][0]
+    if kind != "sharded":
+        limited = runs["standard" if direct else "hematrain"]
+        other = runs["hematrain" if direct else "standard"]
+        plan = read("rc2/budgeted")["runs"]["hematrain"][0]
         retained = plan["retained_weight_bytes"]
         kept, total = plan["retained_units"], plan["sharded_units"]
         times = launch_ratios(runs)
@@ -1108,15 +1504,28 @@ def shard_control(*, budgeted=False):
                 and r["retained_units"] == kept
                 and r["sharded_units"] == total
                 and r["retained_weight_bytes"] == retained
-                for r in runs["hematrain"]
+                for r in limited
             )
             and all(
-                r["retain_rollout_weights"] is False and r.get("rollout_weight_budget_mib", 0) == 0
-                for r in runs["standard"]
+                r["retain_rollout_weights"] is direct and r.get("rollout_weight_budget_mib", 0) == 0
+                for r in other
             )
             and raw["launch_ratio"] == median(times),
             name,
         )
+        if direct:
+            full = other[0]["retained_weight_bytes"]
+            require(
+                full > retained
+                and all(
+                    r["retained_units"] == r["sharded_units"] == total
+                    and r["retained_weight_bytes"] == full
+                    and r["rollout_weight_budget_mib"] == 0
+                    for r in other
+                ),
+                name,
+            )
+            summary["full"] = full
         summary.update(retained=retained, kept=kept, total=total, launch=median(times))
     return summary
 
@@ -1147,21 +1556,70 @@ def rollout_control(kind):
     return {**summary, "tokens": tokens}
 
 
+def adapter_identity(marker):
+    # An exported adapter includes its canonical manifest. The model loader
+    # includes both configuration and weights and ignores the Markdown card.
+    files = {
+        name: marker["files"][name]["sha256"]
+        for name in ("adapter_model.safetensors", "adapter_config.json")
+    }
+    encoded = json.dumps(marker, sort_keys=True, separators=(",", ":")).encode()
+    return directory_identity({**files, "hematrain.json": hashlib.sha256(encoded).hexdigest()})
+
+
+def public_identity(settings, runtime, *, adapter=None):
+    """Predict a BANKING77 worker fingerprint from independent public inputs."""
+    from hematrain.config import Train
+
+    cfg = Train.parse({"data": "inputs", "model": MODEL, "output": "output", **settings})
+    source = BANK_RL_HASH if cfg.mode == "grpo" else BANK_TRAIN_HASH
+    return pinned_workload(cfg, runtime, source, release="0.1.0rc2", batch=4, adapter=adapter)
+
+
+def guest_identity(runtime, *, scale=False, parent=None):
+    row = next(r for r in read("rc2/banking") if r["seed"] == 42)
+    settings = row["grpo_shared" if parent else "shared"]["settings"].copy()
+    if scale:
+        # Scale-out timing compares an execution-independent workload key.
+        settings.update(prefix_sharing=False, benchmark_warmup=8, steps=49, checkpoint_every=49)
+    if parent:
+        settings["steps"] = 16
+    return public_identity(settings, runtime, adapter=adapter_identity(parent) if parent else None)
+
+
 def release_guests():
     """Check the separate-kernel run, counting replayed GRPO batches only once."""
     name = "rc2/vm-loss"
     raw = read(name)
     check_lab_build(raw, name)
+    require(
+        raw["image_sha256"] == "ea34206e23c020547e9545654f3ac9369bfd6e02b5d29e0686b143a14cbe73a7"
+        and raw["outage"]["hypervisor"]
+        == dict(
+            action="limactl stop --force hta",
+            before=dict(hta="Running", htb="Running"),
+            after=dict(hta="Stopped", htb="Running"),
+        ),
+        name,
+    )
     return check_guest_run(raw)
 
 
 def check_guest_run(raw):
     from .crossover import check_peer_digests
+    from .guest import check_runtimes
 
     name = "rc2/vm-loss"
     sft, policy, outage = raw["sft"], raw["grpo"], raw["outage"]
     ids = raw["boot_digests"]
     check_peer_digests(ids)
+    runtimes = [w["runtime"] for w in raw["scale_witness"]]
+    check_runtimes(runtimes, RC2_WORKER)
+    require(
+        runtimes[1] == raw["runtime"]
+        and all(w["nfs4"] == ["hard", "proto=tcp", "rw", "vers=4.2"] for w in raw["scale_witness"]),
+        name,
+    )
     expected_files = {
         **{"/opt/ht/model/" + k: v for k, v in DIGESTS.items()},
         "/opt/ht/sft/train.jsonl": BANK_TRAIN_HASH,
@@ -1175,10 +1633,13 @@ def check_guest_run(raw):
         and [w["boot"] for w in raw["scale_witness"]] == ids,
         name,
     )
-    # Reconstruct the base identity from the six checked snapshot digests.
-    expected_base = hashlib.sha256(
-        b"".join(k.encode() + b"\0" + bytes.fromhex(v) for k, v in sorted(DIGESTS.items()))
-    ).hexdigest()
+    expected_base = directory_identity(DIGESTS)
+    shared_export = raw["assessment"]["shared"]["manifest"]
+    require(
+        sft["ready"]["fingerprint"] == guest_identity(raw["runtime"])
+        and policy[0]["fingerprint"] == guest_identity(raw["runtime"], parent=shared_export),
+        name,
+    )
     for label, ready, done, step in (
         ("shared", sft["ready"], sft["done"], 144),
         ("policy", policy[0], policy[-1], 16),
@@ -1203,6 +1664,17 @@ def check_guest_run(raw):
         and raw["runtime"]["arch"] == "aarch64"
         and sft["done"]["step"] == 144
         and sft["done"]["samples"] == 576
+        and sft["done"]["tokens"] == 1152
+        and [e["step"] for e in sft["steps"]] == list(range(1, 145))
+        and [e["step"] for e in sft["steps"] if e["checkpoint_requested"]] == list(range(16, 145, 16))
+        and all(
+            e["world"] == 2
+            and e["attempt"] == 0
+            and e["tokens"] == 8
+            and math.isfinite(e["loss"])
+            and e["cursor"] == dict(epoch=(e["step"] - 1) // 48, position=4 * ((e["step"] - 1) % 48 + 1))
+            for e in sft["steps"]
+        )
         and sft["reopened"]["resumed"]
         and sft["reopened"]["adapter"] == sft["done"]["adapter"]
         and first["fingerprint"] == next_worker["fingerprint"] == raw["reopened"][0]["fingerprint"]
@@ -1285,6 +1757,9 @@ def scaling():
         name = f"rc2/scale-{layout}"
         trial = read(name)
         digest = hashlib.sha256((RESULTS / (name + ".json")).read_bytes()).hexdigest()
+        require(trial["environment"]["workload"] == guest_identity(guests["runtime"], scale=True), name)
+        for arm, expected in (("hematrain", sorted(boots)), ("standard", boots[:1])):
+            require(all(r["boot_digests"] == expected for r in trial["runs"][arm]), name)
         # One probe on both guests, six two-rank jobs and six one-rank jobs on guest A.
         for witness, boot, count in zip(guests["scale_witness"], boots, (13, 7), strict=True):
             require(
@@ -1299,13 +1774,17 @@ def scaling():
 
 def format_shift(layout):
     from .format_shift import ARMS, verify
+    from .format_steps import verify as verify_alternating
 
     name = "rc2/qwen-" + layout
     data = read(name)
     verify(data, layout)
     trial = data["trial"]
     scored = data["grades"]
+    steps = "rc2/qwen-steps-" + layout
+    alternate = verify_alternating(read(steps), data)
     return {
+        "alternate": dict(file=steps, **alternate),
         "file": name,
         "launch": trial["launch_ratio"],
         "whole_wins": sum(t > 1 for t in launch_ratios(trial["runs"])),
@@ -1315,6 +1794,160 @@ def format_shift(layout):
         **data["positions"],
         **trial["paired"],
     }
+
+
+def check_probes(records, name):
+    """Compare unshared and shared trajectories, then isolate the score inputs."""
+    shared = read("rc2/policy-early-rejected")["records"]
+    score_gaps, loss_gaps = [], []
+    for row, original in zip(records, shared, strict=True):
+        for rank, baseline in zip(row["ranks"], original["ranks"], strict=True):
+            require(
+                all(rank[k] == baseline[k] for k in ("rollouts", "actions", "completions", "rewards"))
+                and rank["losses"]["trl_objective"] == baseline["losses"]["trl_objective"]
+                and len(rank["probes"]) == 2,
+                name,
+            )
+            for probe, expected in zip(rank["probes"], rank["losses"]["trl_objective"], strict=True):
+                require(
+                    probe["matched_loss"] == expected
+                    and probe["max_score_grad_gap"] == 0
+                    and 0 <= probe["max_current_gap"] < math.inf
+                    and math.isclose(probe["ordinary_loss"], expected, abs_tol=ATOL, rel_tol=RTOL),
+                    name,
+                )
+                score_gaps.append(probe["max_current_gap"])
+                loss_gaps.append(abs(probe["ordinary_loss"] - expected))
+    require(max(score_gaps) > 0 and max(loss_gaps) > 0, name)
+    return dict(updates=len(loss_gaps), max_current_gap=max(score_gaps), fixed_gap=max(loss_gaps))
+
+
+def policy_control(variant="strong"):
+    """Recheck both ranks and stop at the first failed update, even in warmup."""
+    from .policy_steps import ARMS, SETTINGS, order, rejection, summarize
+
+    early = variant != "strong"
+    probe = variant == "probe"
+    name = {
+        "strong": "rc2/policy",
+        "early": "rc2/policy-early-rejected",
+        "probe": "rc2/policy-early-probe-rejected",
+    }[variant]
+    raw = read(name)
+    env, records = raw["environment"], raw["records"]
+    if early:
+        initial = read("rc2/vm-online-48")["parent"]
+        source = "3a9715ea5e1898be116d437432f5af4ba57161ae9c79fdd2bec175a32479302d"
+        if probe:
+            source = "20bd2cbe9e7e29480ec690b699e7a53d6793a1b8d82b4d7550cd2386bb3d66a2"
+            require(env["probe_rows"] is True and env["prefix_sharing"] is False, name)
+        require(
+            set(raw) == {"accepted", "reason", "rank", "environment", "records"}
+            and raw["accepted"] is False
+            and raw["reason"] == "GRPO losses differ"
+            and raw["rank"] == 1
+            and len(records) == 16,
+            name,
+        )
+    else:
+        initial = next(r for r in read("rc2/banking") if r["seed"] == 42)["ddp"]
+        # Source at 666ef80, before the untimed diagnostic and rejection changes.
+        source = "1a544ec7ec32d5c8d2a72f547c1889ac5773cb6ee9bb93d3c0edd680bdf62735"
+        require(raw["accepted"] is True and len(records) == 48, name)
+    require(
+        (env["model"], env["revision"]) == (MODEL, REVISION)
+        and env["data_sha256"] == BANK_RL_HASH
+        and env["adapter_sha256"] == initial["adapter_sha256"]
+        and (env["repeats"], env["steps"], env["global_prompts"], env["seed"])
+        == (2 if probe else 6, 8, 4, 42)
+        and (env["workers"], env["threads"], env["device"], env["backend"]) == (2, 1, "cpu", "gloo")
+        and env["hardware"] == "Apple M4"
+        and env["dtype"] == "float32"
+        and env["runtime"] == "0.1.0rc2"
+        and env["settings"] == SETTINGS
+        and env["versions"]["torch"] == "2.16.0"
+        and env["versions"]["trl"] == "1.20.0"
+        and env["benchmark_source_sha256"] == source
+        and env["worker_source_sha256"] == (RC2_WORKER if early else POLICY_WORKER)
+        and env["trl_source_sha256"]
+        == {
+            "grpo_trainer.py": "c76ed4ca83902f7c575dc1de63bd573a310624e35876e60657bc5d8dddaac22f",
+            "utils.py": "2f0ba23387fe96cb60b165479bab49e32976c761be0dbbec08ee7d045444d77f",
+        },
+        name,
+    )
+    errors, gaps, actions, mixed = [], [], 0, 0
+    for i, row in enumerate(records):
+        trial, step = divmod(i, 8)
+        require(
+            (row["trial"], row["step"]) == (trial, step)
+            and row["warmup"] is (step < 2)
+            and row["order"] == list(order(trial, step))
+            and len(row["ranks"]) == 2,
+            name,
+        )
+        if early:
+            require(set(row) == {"trial", "step", "warmup", "order", "ranks"}, name)
+        else:
+            require(
+                len(row["seconds"]) == 2
+                and all(
+                    set(clocks) == set(ARMS)
+                    and all(
+                        len(pair) == 2 and all(0 < t < math.inf for t in pair)
+                        for pair in clocks.values()
+                    )
+                    for clocks in row["seconds"]
+                ),
+                name,
+            )
+        for rank, r in enumerate(row["ranks"]):
+            failed = early and i == len(records) - 1 and rank == raw["rank"]
+            a, b = (r["losses"][k] for k in ARMS)
+            check = r["adapter_error"]
+            require(
+                rejection(r) == (raw["reason"] if failed else None)
+                and set(r["rollouts"]) == set(r["losses"]) == set(ARMS)
+                and all(
+                    len(h) == 64 and all(c in "0123456789abcdef" for c in h)
+                    for h in r["rollouts"].values()
+                )
+                and set(r["logp_gaps"]) == {"old_logps", "ref_logps"}
+                and all(0 <= v < math.inf for v in r["logp_gaps"].values())
+                and len(a) == len(b) == 2
+                and all(math.isfinite(v) for v in a + b)
+                and r["completions"] == len(r["rewards"]) == 8
+                and 8 <= r["actions"] <= 32
+                and all(v in (0, 1) for v in r["rewards"])
+                and check["elements"] == 460800
+                and 0 <= check["max_abs"] < math.inf
+                and 0 <= check["relative_l2"] < math.inf,
+                name,
+            )
+            if not row["warmup"]:
+                actions += r["actions"]
+                mixed += sum(len(set(r["rewards"][p : p + 4])) > 1 for p in (0, 4))
+            errors.append(check["relative_l2"])
+            gaps.extend(abs(x - y) for x, y in zip(a, b, strict=True))
+    if early:
+        return dict(
+            file=name,
+            rejected=True,
+            batches=len(records),
+            rank=raw["rank"],
+            max_loss_gap=max(gaps),
+            relative_l2=max(errors),
+            **(check_probes(records, name) if probe else {}),
+        )
+    require(summarize(records) == raw["summary"] and (actions, mixed) == (1165, 45), name)
+    return dict(
+        file=name,
+        max_loss_gap=max(gaps),
+        relative_l2=max(errors),
+        actions=actions,
+        mixed=mixed,
+        **raw["summary"],
+    )
 
 
 def current_release():
@@ -1328,18 +1961,39 @@ def current_release():
         "drills": release_drills(),
         "guests": release_guests(),
         "scaling": scaling(),
+        "guest_online": guest_online(),
+        "guest_early": guest_online(48),
+        "holdout": policy_holdout(),
+        "ordinary_policy": ordinary_policy(),
         "speed": public_throughput(rc2=True),
         "quality": banking_scores(rc2=True),
+        "policy": policy_control(),
+        "early_scorer": policy_control("early"),
+        "score_probe": policy_control("probe"),
         "crossover": [crossover(batch) for batch in (4, 8)],
         "guest_crossover": [crossover(batch, guests=True) for batch in (4, 8)],
+        "guest_reference": [
+            dict(method=label, batch=b, **guest_reference(ref, b))
+            for ref, label in (
+                ("ddp", "PyTorch DDP"),
+                ("deepspeed", "DeepSpeed ZeRO-2"),
+                ("trl", "TRL SFT"),
+                ("trl-shared", "TRL loop only"),
+            )
+            for b in (4, 8)
+        ],
         "formats": {k: format_shift(k) for k in ("instruction", "query")},
         "sharing": [crossover(batch, "standard") for batch in (4, 8)],
         "branch": long_prompt(),
         "long": rollout_control("long"),
         "sums": rollout_control("sums"),
         "sharded": shard_control(),
-        "budgeted": shard_control(budgeted=True),
+        "budgeted": shard_control("budgeted"),
+        "direct": shard_control("full-vs-budget"),
+        "projection": cpu_projection(),
         "prefix": linux_prefix(),
+        "precision": precision_study(),
+        "compressed_sharing": precision_study(share=True),
         "codecs": {
             codec: network(f"rc2/linux-{codec}", limited=True, pretrained=True, candidate=codec)
             for codec in ("int8", "int12")

@@ -2,6 +2,8 @@
 
 **RC2** · [Performance and accuracy](rc2.md) · [Raw evidence](results/rc2/) · [Qualification on a provisioned fleet](../docs/optimization.md)
 
+In the [two Linux guests](rc2.md#two-linux-guests) on one Mac, warm LoRA training ran **1.36× as fast as PyTorch DDP at batch four and 1.72× at batch eight**. From a strong adapter, [complete GRPO jobs](rc2.md#complete-online-grpo-runs) ran 4.74× as fast as TRL at the median for very short answers. From an earlier checkpoint, TRL made larger accuracy gains and neither trainer passed the score floor. See [the learning check on 347 reserved examples](rc2.md#results-on-reserved-questions). These CPU results cannot rank GPU systems.
+
 ## Reproduce RC2
 
 The [RC2 instructions](rc2.md#reproduce-rc2) cover paired timing, teacher-forced gradients, accuracy and network experiments. Download and verify the pinned files using the [original staging commands](#reproduction). The [one-command DDP comparison](../docs/optimization.md#from-one-controller) runs the same public experiment on two Linux machines you control.

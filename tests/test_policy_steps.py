@@ -60,3 +60,58 @@ def test_either_rank_can_reject_and_all_elapsed_times_are_withheld():
         assert all(set(row) == {"ranks"} for row in evidence["records"])
         assert evidence["rank"] == 1 and evidence["reason"] == reason
         assert json.loads(json.dumps(evidence, allow_nan=False)) == evidence
+
+
+def test_early_policy_keeps_first_rejection_without_timing(monkeypatch):
+    import pytest
+
+    from benchmarks import report
+
+    read = report.read
+    key = "rc2/policy-early-rejected"
+    raw = read(key)
+    monkeypatch.setattr(report, "read", lambda name: raw if name == key else read(name))
+    result = report.policy_control("early")
+    assert result["rejected"] and result["max_loss_gap"] > 1e-5
+    assert "wall" not in result and "cpu" not in result
+    raw["records"][0]["seconds"] = []
+    with pytest.raises(ValueError, match="policy-early"):
+        report.policy_control("early")
+    del raw["records"][0]["seconds"]
+    raw["records"][0]["ranks"][1]["losses"][ARMS[0]][0] += 1
+    with pytest.raises(ValueError, match="policy-early"):
+        report.policy_control("early")
+    raw["records"][0] = read(key)["records"][0]
+    failed = raw["records"][-1]["ranks"][1]["losses"]
+    failed[ARMS[0]] = failed[ARMS[1]]
+    with pytest.raises(ValueError, match="policy-early"):
+        report.policy_control("early")
+    raw["records"][-1] = read(key)["records"][-1]
+    raw["environment"]["adapter_sha256"] = read("rc2/policy")["environment"]["adapter_sha256"]
+    with pytest.raises(ValueError, match="policy-early"):
+        report.policy_control("early")
+
+
+def test_probe_requires_identical_losses_and_score_gradients(monkeypatch):
+    import pytest
+
+    from benchmarks import report
+
+    read = report.read
+    key = "rc2/policy-early-probe-rejected"
+    raw = read(key)
+    monkeypatch.setattr(report, "read", lambda name: raw if name == key else read(name))
+    result = report.policy_control("probe")
+    assert result["updates"] == 64 and result["fixed_gap"] < 1e-5 < result["max_loss_gap"]
+    assert "wall" not in result and "cpu" not in result
+    rank = raw["records"][1]["ranks"][0]
+    probe = rank["probes"][1]
+    for field in ("matched_loss", "max_score_grad_gap", "ordinary_loss", "max_current_gap"):
+        value = probe[field]
+        probe[field] = -1
+        with pytest.raises(ValueError, match="policy-early-probe"):
+            report.policy_control("probe")
+        probe[field] = value
+    rank["rollouts"] = dict.fromkeys(ARMS, "0" * 64)
+    with pytest.raises(ValueError, match="policy-early-probe"):
+        report.policy_control("probe")

@@ -15,8 +15,10 @@ All runs used CPUs. The Mac experiment log records the source revisions below. T
 | Linux CPU projection fix and worker used in the final Linux runs | `6c67dd39b0d06f07029fd8859e3dd6cf61c64d48` |
 | Shaped-link experiments with independent grading | `2bcf39efa3c1574f0a225b9f298597b72d0c3466` |
 | Two-guest controls for complete training loops | `b1411b04ea3c1505f53d572b3dd2dbb9163d11fd` |
+| One-epoch starting adapter option, same updates and sampler | `b7a738448bd627e15806536c0c92c28e56afbbb6` |
+| Independent grading on reserved questions | `a04095d06f9e05d97aa948ccf87bc2bcdb1c113d` |
 
-The final worker accounts for shard padding. All 272 base tensors and 120 initial adapter tensors in the early budget trial had an even first dimension on two ranks. The final SSH startup fix leaves the training code unchanged. Alternating Qwen3 trials check graded adapters and input hashes. Later edits to the TRL policy diagnostic affect only rejected traces.
+The final worker accounts for shard padding. All 272 base tensors and 120 initial adapter tensors in the early budget trial had an even first dimension on two ranks. The final SSH startup fix leaves the training code unchanged. Alternating Qwen3 trials check graded adapters and input hashes. Subsequent benchmark edits added an untimed diagnostic and preserved nonfinite values in rejected traces.
 
 The memory fix changes Linux CPU scoring and batched grading. The earlier Mac measurements keep their original source and worker identifiers. The completed Linux release tests use the packaged worker with SHA-256 `41eb1b8a8633921045a46e30e584f92660c5a33c1b7722f46d272061d1072760`. The [emulated x86-64 run](results/rc2/linux-x64.json) checks installation, all-reduce, all-gather, 24 LoRA updates, 12 GRPO batches with 384 completions and reopening the final export. It contributes no timings.
 
@@ -104,7 +106,7 @@ All [six pairs](results/rc2/policy.json) passed. The median ratio was **4.11×**
 
 The largest of 192 rank-local loss gaps was 0.00000999868, just within the absolute tolerance of 0.00001. The maximum relative L2 difference in the 460,800 trainable weights was 0.00002039. Saturated CPU scheduling and very short replies limit generalization. This test does not compare generation engines, measure time to a held-out quality target or establish an end-to-end TRL speed ratio.
 
-The [measured source](policy_steps.py) is archived at Git revision `666ef80c8468f216c90492edf3ad051c7e4455d9`, including the benchmark SHA-256 in the raw record. The subsequent change preserves nonfinite error values as strings in rejected diagnostics. The successful exercise used the same worker sources as the Linux wheel.
+Git revision `666ef80c8468f216c90492edf3ad051c7e4455d9` contains the measured source. The raw record pins both benchmark and worker hashes. This Mac run predates the Linux-only CPU projection change. The [additional comparison from a weaker starting point](#do-the-losses-agree-on-the-same-samples) failed the same loss check.
 
 ### Longer GRPO prompts
 
@@ -288,6 +290,14 @@ The [two-guest procedure](../docs/vm-lab.md) tests real SSH launch, Gloo and an 
 
 The controller checks distinct kernel boot digests on each timed launch. It cross-checks the number of launches against each guest’s log and reconstructs the expected workload identity from the six model files, the training shard, optimizer settings, seed and package versions. The scaling comparison uses the same identity with sharing on and off. For the interruption test, the policy fingerprint also covers the exported weights, configuration and manifest of the exact supervised adapter we graded.
 
+### Loss of the checkpoint writer
+
+In a [separate GRPO run](results/rc2/vm-loss.json) we **powered off the first guest** after batch six. Batch four was durable. The hypervisor confirmed that the writer stopped and the second guest stayed up. The NFS server ran on the surviving guest. The independent Blood controller started a one-worker group that restored step four and reported ready **91.13 seconds** after the power-off request. The NFS lease was 90 seconds.
+
+The remaining worker doubled accumulation from one to two microbatches, keeping the global batch at four. It replayed batches five and six and finished at batch 16. Counting each committed batch once gives 64 prompts, 256 completions and 515 valid generated tokens. The successful attempt alone recorded 48 prompts and 385 tokens. The wall clock from job launch to the final event was 133.17 seconds. On reopening, the policy passed export validation and answered 151/160 official questions correctly, compared with 149/160 before the policy run.
+
+This is one failure observation with the storage service and controller still running. Losing the storage server itself can stall a hard NFS mount. A resized job can sample a different trajectory. The [same-layout crash test](results/rc2/linux-replay.json) separately checks exact replay.
+
 ### One worker versus two
 
 We fixed the global batch at four, with two examples per microbatch. One worker accumulated twice. On two workers each rank processed one microbatch per update. The first 32 examples warm up each process. We time the next 160 examples through the optimizer, counting 320 target tokens and using the slower worker's clock. Whole-launch timing also includes startup, warmup, an extra save step, checkpoint, export and shutdown.
@@ -329,15 +339,99 @@ The [reference loops](torch_baseline.py) use ordinary unshared rows. The DDP set
 
 At four examples per update the first pair with TRL’s loss missed tolerance at 11 of 48 steps, starting at step 35, just as on the Mac. The largest difference was 0.000622. The controller stopped and recorded the losses without timings. At batch eight the maximum difference was below 0.00007475 and every pair passed. The absolute rates vary between sessions even for HemaTrain, so compare within rows. The DeepSpeed CPU build did not use asynchronous disk I/O, which this warm window does not exercise.
 
+### Complete online GRPO runs
+
+Both trainers started from the same adapter after 144 supervised steps. The [six pairs](results/rc2/vm-online.json) alternate launch order across seeds. Each arm uses 32 prompts, draws 128 completions in eight batches and takes 16 optimizer steps. We matched each rank’s tokenized prompts, learning rate, clipping, reference initialization and reward function. HemaTrain uses prefix sharing. TRL 1.20.0 runs `GRPOTrainer.train()` with its own sampler, generation, loss and optimizer. Both arms checkpoint after updates 8 and 16. The wall clock covers both SSH launches, startup, training, checkpoints, adapter export and shutdown. Grading happens afterward.
+
+| Seed | HemaTrain | TRL | Generated tokens HT / TRL | Exact HT / TRL out of 160 |
+| --- | ---: | ---: | ---: | ---: |
+| 42 | 20.06 s | 81.55 s | 258 / 258 | 151 / 149 |
+| 43 | 16.98 s | 83.90 s | 257 / 260 | 152 / 148 |
+| 44 | 15.89 s | 77.85 s | 256 / 260 | 150 / 150 |
+| 45 | 17.37 s | 78.39 s | 260 / 258 | 145 / 149 |
+| 46 | 17.49 s | 80.76 s | 260 / 260 | 149 / 150 |
+| 47 | 16.24 s | 78.96 s | 257 / 262 | 148 / 147 |
+
+All twelve final adapters passed the preselected minimum of 144/160. Median job times were **17.18 s and 79.86 s**. The median within-pair time ratio was **4.74×** (4.07–4.94×). HemaTrain sampled 1,548 valid action tokens and TRL sampled 1,558. The 768 completions per arm were extremely short. These numbers say little about long reasoning traces, GPU generation, vLLM or a different serving backend.
+
+This is a comparison at a fixed prompt and update budget. The [two implementations normalize rewards differently](../docs/research.md#comparing-grpo-learners) and their policies sample different actions. Their saved files also differ. The starting adapter scored 149/160. Reusing it six times would give 894 correct answers, compared with 895 after HemaTrain and 893 after TRL. That leaves little evidence of improvement on these questions. The [shared-sampler test](results/rc2/policy.json) isolates numerical agreement and excludes TRL’s generator and trainer loop.
+
 ### Additional test of policy learning
 
-The three-epoch SFT adapter already answered 149 of the 160 official test queries correctly. The comparison on that test set motivates this additional experiment. We fixed the protocol below on 28 December before grading any of the reserved examples or training the one-epoch policy. We keep the original runs and their threshold.
+We committed this protocol and original results at `10748ea36ea64e8f77743cc331744eff10e82747`. The three-epoch SFT adapter already answered 149 of the 160 official test queries correctly. The comparison on that test set motivates this additional experiment. We fixed the protocol below on 28 December before grading any of the reserved examples or training the one-epoch policy. We keep the original runs and their threshold.
 
 1. Train an additional starting adapter from the same base and seed 42. Stop after **one complete supervised epoch** (48 updates on 192 examples). Check its first 48 losses against the three-epoch run. No selection among intermediate checkpoints.
 2. Run exactly the same two GRPO loops from the new adapter. Keep all seeds 42–47, order, prompt batches, rewards, learning rates, sampling settings, eight rollout batches and 16 updates. The original 144/160 final quality floor still gates timing comparisons on the official test. The additional experiment's purpose is to measure learning.
 3. Reserve **all 347** remaining normalized BANKING77 training examples from these four classes. They are outside the 192 supervised examples, the 32 policy prompts and the 160 official test cases. In A–D order their counts are 97, 83, 56 and 111. Preserve source order within class. The JSONL digest after prompt formatting is `94132397ae7b1cd3b9e92c7762230cd4ff605afd9f7e9bcf9acc2ddcea2eb4eb`. This is a local holdout drawn from the upstream training partition. We cannot exclude exposure during pretraining.
 4. After all policy runs, grade both starting adapters and all 24 final adapters on that holdout. Use the stock greedy code-and-EOS check and mean target negative log likelihood (NLL) for the two target tokens. Report fixes and regressions relative to the appropriate starting adapter. Count each question once per seed. Show class-balanced accuracy by averaging the exact-answer fractions across the four classes.
 5. For each trainer and starting point, call the direction consistent only if **at least five of six seeds** improve class-balanced accuracy, the mean class-balanced accuracy increases, and mean NLL decreases. This is a descriptive check. The seeds share questions and a starting model, so the repeated scores do not enlarge the sample of distinct questions. Report failures and every seed. No changes to the training recipe after looking at these grades.
+
+### Results on reserved questions
+
+The one-epoch adapter reproduced the first 48 losses exactly. It scored 63/160 on the official test. The [additional policy runs](results/rc2/vm-online-48.json) finished with 432/960 correct for HemaTrain and 509/960 for TRL across the six seeds. Every final score fell below the original 144/160 floor. There is **no qualifying speed comparison** for this starting point.
+
+On the [347 reserved examples](results/rc2/vm-holdout.json), both trainers met our consistency rule from the weaker start. TRL made a larger gain. The mean difference between trainers was 10.19 percentage points. From the three-epoch adapter both trainers gained on average, but only four seeds improved for each. Neither met the five-seed rule from that start.
+
+| SFT updates | Policy | Class-balanced exact | Mean change | Seeds improved | Mean NLL | Consistent by our rule |
+| ---: | --- | ---: | ---: | ---: | ---: | --- |
+| 48 | Starting adapter | 32.01% | — | — | 0.6283 | — |
+| 48 | HemaTrain | 41.31% | +9.30 points | 5 / 6 | 0.5979 | Yes |
+| 48 | TRL | 51.50% | +19.49 points | 6 / 6 | 0.5810 | Yes |
+| 144 | Starting adapter | 93.50% | — | — | 0.1106 | — |
+| 144 | HemaTrain | 94.30% | +0.80 points | 4 / 6 | 0.0857 | No |
+| 144 | TRL | 93.98% | +0.47 points | 4 / 6 | 0.0824 | No |
+
+The early and mature starting adapters got 106 and 322 of 347 answers right. The table below counts exact answers without weighting. The balanced scores average each class's percentage, giving a class of 56 cases as much influence as one of 111. Fixed and lost count changes in exact answers versus that starting adapter.
+
+| SFT | Seed | HT exact | HT fixed / lost | HT balanced | HT NLL | TRL exact | TRL fixed / lost | TRL balanced | TRL NLL |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 48 | 42 | 105 | 17 / 18 | 30.37% | 0.6077 | 173 | 126 / 59 | 51.13% | 0.5720 |
+| 48 | 43 | 148 | 52 / 10 | 48.94% | 0.5886 | 219 | 162 / 49 | 62.37% | 0.5504 |
+| 48 | 44 | 131 | 48 / 23 | 42.57% | 0.5930 | 170 | 106 / 42 | 53.19% | 0.5757 |
+| 48 | 45 | 124 | 31 / 13 | 38.77% | 0.6010 | 181 | 85 / 10 | 55.00% | 0.5651 |
+| 48 | 46 | 149 | 55 / 12 | 48.29% | 0.5988 | 142 | 53 / 17 | 47.93% | 0.6078 |
+| 48 | 47 | 122 | 21 / 5 | 38.92% | 0.5985 | 137 | 73 / 42 | 39.37% | 0.6152 |
+| 144 | 42 | 332 | 13 / 3 | 95.60% | 0.0717 | 330 | 17 / 9 | 94.79% | 0.0780 |
+| 144 | 43 | 333 | 16 / 5 | 95.72% | 0.0701 | 326 | 10 / 6 | 94.16% | 0.0940 |
+| 144 | 44 | 329 | 15 / 8 | 94.36% | 0.0764 | 330 | 14 / 6 | 94.37% | 0.0786 |
+| 144 | 45 | 314 | 1 / 9 | 91.67% | 0.1306 | 324 | 6 / 4 | 93.45% | 0.0890 |
+| 144 | 46 | 331 | 12 / 3 | 95.08% | 0.0753 | 325 | 11 / 8 | 93.79% | 0.0763 |
+| 144 | 47 | 324 | 7 / 5 | 93.38% | 0.0901 | 328 | 17 / 11 | 93.32% | 0.0786 |
+
+Both trainers achieved 1,963 exact answers over the six repetitions from the stronger starting point. They made different mistakes. For example, HemaTrain corrected one answer and lost nine at seed 45. TRL corrected six and lost four. The [evaluator](holdout.py) checked every export against the recorded weights and the expected PEFT configuration. For TRL, it also independently reproduced all twelve original 160-query grades before accepting the reserved results.
+
+The experiment changes the starting point only. It cannot attribute the difference between trainers to one cause. Each trainer draws its own samples and uses its own reward normalization. The practical conclusion is to evaluate the starting policy before deciding whether these eight batches of GRPO are worthwhile. On this task, the extra two supervised epochs made a larger difference.
+
+### Did sharing cause the early quality gap?
+
+After observing the difference from the one-epoch start, we [replayed all six HemaTrain jobs without sharing](results/rc2/vm-ordinary.json). We kept the same starting tensors, prompt schedule, seed in each pair, hyperparameters, two worker identities and 16 updates. This diagnostic carries no timing claim. We scored only the 160 official questions per seed.
+
+Switching off sharing changed **zero of 960** answer grades. All 48 batch reward means and generated token counts matched. The maximum absolute loss difference was 0.00000564. The two HemaTrain paths can differ numerically, but sharing did not account for the quality gap in these runs. Batch summaries alone cannot establish identical individual actions.
+
+### Do the losses agree on the same samples?
+
+We returned to the [Mac policy comparison](#grpo-with-the-trl-learner) with the one-epoch Linux adapter. Both arms now used the same sampling routine and reward normalization. We retained the original loss requirement, an absolute difference of at most 0.00001 or a relative difference of at most 0.0001. Both comparisons stopped on batch 16, rank 1. **No timing qualified.**
+
+| Scoring method | Different rollout hashes / 32 | Failed losses / 64 | Largest loss gap |
+| --- | ---: | ---: | ---: |
+| [Shared histories](results/rc2/policy-early-rejected.json) | 0 | 2 | 0.00001296 |
+| [Ordinary rows](results/rc2/policy-early-probe-rejected.json) | 0 | 2 | 0.00001597 |
+
+Each hash covers token IDs, attention and completion masks, rewards and advantages. Both learners sampled the same actions on all 32 rank batches. The old and reference log probabilities stayed within 0.0002 and the relative adapter L2 error stayed below 0.001. The two losses that failed belong to the two optimizer updates on the last rank batch.
+
+The [untimed probe](policy_steps.py) checks two possible sources of the difference. First it passes TRL’s actual current scores and rollout to HemaTrain’s objective. The losses and their gradients with respect to the current log probabilities matched exactly on all 64 rank updates. Next it holds TRL’s weights, reference scores, actions and advantages fixed and scores the same histories with a standard model forward and log-softmax. The largest current log-probability difference was 0.00009105. The largest resulting loss gap was 0.00000786. Changing the scoring path alone introduced measurable drift but did not cross the loss threshold on this control. The learners also update separate adapters. The probe cannot divide the remaining difference among all earlier updates, or prove equality of parameter gradients.
+
+[Reproduction instructions](../docs/vm-lab.md#check-the-same-actions-and-loss-formula) include the adapter transfer and separate commands. The shared result used the harness at `a04095d06f9e05d97aa948ccf87bc2bcdb1c113d`. The ordinary run includes the probe. Both use the final worker.
+
+### Can faster jobs offset the weaker policy’s accuracy gap?
+
+We saw that TRL improved the one-epoch policy more with 16 updates. We fixed this separate test on 28 December before running either learner on the new seeds. It compares the results available at two fixed stopping points. It does not estimate the first instant either trainer reaches a target.
+
+- Use the exact one-epoch parent from the Linux guests. Run two fresh CPU workers on one Mac with Gloo and one thread per rank. Use seeds **48 to 55**. Keep all 32 policy prompts, rewards, hyperparameters and 128 completions per epoch. Both trainers see the same seeded permutation in each epoch. Keep their own samplers and reward normalization.
+- For each seed, run both trainers independently for **one and four policy epochs**. That gives 8 or 32 prompt batches, 16 or 64 updates and 2 or 8 optimizer checkpoints. Each job starts from the same parent. Include process startup, checkpointing, export and shutdown. Grade the reopened exports separately after timing. Record every arm and every seed. Do not substitute faster trials.
+- Balance launch order. Label the arms A (HemaTrain, one epoch), B (TRL, one), C (HemaTrain, four) and D (TRL, four). Use ABDC, BCAD, CDBA and DACB in order, twice. Each arm takes every position twice, and every ordered pair of neighbors occurs twice.
+- The primary question is whether C can match or exceed B on the 160 official exact grades **and** the four-class mean exact accuracy on the 347 reserved examples, while finishing sooner. Require all three conditions in at least six of the eight seeds and on the corresponding medians. Record A and D too so both trainers have comparisons at equal prompt budgets. Record target losses even if the test fails.
+- This is exploratory. We have already examined both evaluation sets. Only the seeds and the four-epoch horizon are new. Repeating the same 32 prompts increases their exposure and can worsen performance elsewhere. We will report elapsed times and grades, with no speed ratio. The original 144/160 qualification rule and its failed comparison stand.
 
 ## Reproduce RC2
 

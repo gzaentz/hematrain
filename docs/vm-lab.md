@@ -6,7 +6,11 @@ The [RC2 lab measurements](../benchmarks/rc2.md#two-linux-guests) use the same n
 
 ### Prepare and qualify
 
-Start from the [RC2 study](../benchmarks/rc2.md#reproduce-rc2). Use its seed 42 job files and its three pinned BANKING77 source files. Install the released Linux launcher, Python 3.12, CPU PyTorch and the worker wheel on each guest. Stage the model as `/opt/ht/model`. Copy `sft-data` and `policy-data` as `/opt/ht/sft` and `/opt/ht/grpo` on both guests. Select empty output paths under the qualified NFS mount. Keep the output readable only by the training user. Adjust the SSH aliases, private addresses and Python path to the actual lab.
+Start from the [RC2 study](../benchmarks/rc2.md#reproduce-rc2). Use its seed 42 job files and its three pinned BANKING77 source files. Install the released Linux launcher, Python 3.12, CPU PyTorch and the worker wheel on each guest. Stage the model as `/opt/ht/model`. Copy `sft-data` and `policy-data` as `/opt/ht/sft` and `/opt/ht/grpo` on both guests. Select empty output paths under the qualified NFS mount. Keep the output readable only by the training user. The collector assumes the SSH aliases `hta` and `htb`, the interpreter `/opt/ht/py/bin/python` and the mount point `/mnt/ht`. Point the aliases to your disposable guests, pin their host keys and replace the two example addresses with their private IPv4 addresses. Port 2049 for NFS, the rendezvous ports and Gloo’s dynamically assigned ports must be reachable only on the trusted test network.
+
+On Ubuntu both guests need `nfs-common`, `python3-venv` and `libgomp1`. The survivor also needs `nfs-kernel-server`. Follow the [storage layout below](#rc1-archive) with the two current guest addresses. Both clients must mount the export even when the surviving worker also runs the server. A directory shared directly by the hypervisor may have different locking behavior. Confirm that `findmnt -n -o FSTYPE,OPTIONS /mnt/ht` shows NFSv4.2, TCP, a hard mount and write access on both machines.
+
+On the controller, generate the job files and qualify the minimum and target placements.
 
 ```sh
 export HEMATRAIN_REMOTE_PYTHON=/opt/ht/py/bin/python
@@ -41,13 +45,9 @@ for name, src, port in [("shared", "shared", 29880), ("plain", "ddp", 29870),
         emit("reopen", job)
 PY
 bin/hematrain qualify runs/rc2-vm/shared.json
-for layout in shared plain; do
-  python -m benchmarks.fleet "runs/rc2-vm/$layout.json" --switch scale_out \
-    --repeats 6 --warmup 8 --steps 40 --report "runs/rc2-vm/scale-$layout.json"
-done
 ```
 
-Both placements must qualify without saving weights. For a separate check on the recorded placement, this lab installed the following small shell wrapper as `/opt/ht/launch-plain` and `/opt/ht/launch-shared` with mode 0700 on both guests. In the loop above set `HEMATRAIN_REMOTE_PYTHON="/opt/ht/launch-$layout"` only for the fleet command. Use fresh log files for each experiment.
+Both placements must qualify without saving weights. Before timing, install this shell wrapper as `/opt/ht/launch-plain` and `/opt/ht/launch-shared` with mode 0700 on both guests. Use fresh log files for each experiment.
 
 ```sh
 #!/bin/sh
@@ -59,11 +59,21 @@ printf '{"event":"guest_boot","digest":"%s"}\n' "${identity%% *}"
 exec /opt/ht/py/bin/python "$@"
 ```
 
+Run the two measurements serially on the controller.
+
+```sh
+for layout in shared plain; do
+  HEMATRAIN_REMOTE_PYTHON="/opt/ht/launch-$layout" \
+    python -m benchmarks.fleet "runs/rc2-vm/$layout.json" --switch scale_out \
+      --repeats 6 --warmup 8 --steps 40 --report "runs/rc2-vm/scale-$layout.json" || exit 1
+done
+```
+
 Each invocation writes the kernel digest to the local log and emits it directly to the timing controller. The benchmark keeps the digests from each measured launch. For each layout, count one probe and twelve training starts on the first guest. The second guest must log one probe and six training starts. Every line per guest must refer to the same kernel boot and the guests must be different. These records do not prove separate hardware. The wrapper overhead is in the whole-launch measurement. The timing trials disable retries and produce distinct, disposable training outputs. The [measurement guide](optimization.md#does-another-host-save-time) explains how to read the ratios.
 
 ### Isolate the PyTorch update on separate kernels
 
-Stage the same `benchmarks` Python sources and public `banking77` files under `/mnt/shared` on each guest. Both processes use Gloo over private IPv4. Keep the rendezvous and Gloo ports private. Run the [two-host comparison](optimization.md#from-one-controller) on the controller once the scaling trials release the port. Only the placement comes from the job. Each command uses a fresh output path on the controller.
+Stage the same `benchmarks` Python sources and `benchmarks/guest-python` under `/mnt/shared/benchmarks` on each guest. Put the public `categories.json`, `train.csv` and `test.csv` in `/mnt/shared/banking77`. Both processes use Gloo over private IPv4. Keep the rendezvous and Gloo ports private. Run the [two-host comparison](optimization.md#from-one-controller) on the controller once the scaling trials release the port. Only the placement comes from the job. Each command uses a fresh output path on the controller.
 
 ```sh
 export HEMATRAIN_REMOTE_PYTHON=/opt/ht/py/bin/python
@@ -77,9 +87,56 @@ done
 
 The crossover holds two independent learners in each process. They alternate order on every update. Both ranks must agree on the input hash, platform, relevant versions, settings and final measurement record. They compare SHA-256 digests of the Linux boot IDs to reject two interfaces on the same kernel. Compare those digests with the launch logs. Each of the six epochs starts fresh. All warmup and timed losses must meet the same tolerance as the launch tests. At each epoch end the relative L2 distance between adapters must be at most 0.001. These measurements exclude loading, tokenization and saving. Each timed update records the slower rank's elapsed time and the sum of both ranks' process CPU seconds. The latter includes CPU time spent on communication. It cannot account for time lost while the hypervisor deschedules a guest.
 
-### Interrupt GRPO
+### Compare complete CPU training loops
 
-Before the interruption, install one further wrapper, `/opt/ht/launch-loss`, mode 0700. Omit the `guest_boot` print used for timing. Change the log path from `"$0.boots"` to `/mnt/ht/launch-loss-hta.boots` on the writer and `/mnt/ht/launch-loss-htb.boots` on the survivor. The shared logs outlive the first guest. The [collector](../benchmarks/guest.py) expects pinned SSH aliases `hta` and `htb`. Both guests must have the Linux launcher installed as `/usr/local/bin/hematrain`. Keep the Python environment at `/opt/ht/py`.
+Use this test to include the data stream, tokenizer and optimizer in the measured interval. Each arm starts in fresh processes. Both hosts must have the same local `/opt/ht/sft/train.jsonl` and a writable shared parent directory for `train.output`. The reference independently reconstructs that file from BANKING77. The controller checks HemaTrain's reported workload against the expected data and model checksums, optimizer settings and package versions. The job supplies placement, data and output locations and the worker timeout. The benchmark fixes the remaining settings. It never resumes the supplied job.
+
+Keep the release wheel and pinned CPU libraries in `/opt/ht/py`. Put optional dependencies in separate environments. Install Python 3.12, a C++ compiler, Python development headers and a system Ninja executable on both guests. Ubuntu provides the last three as `g++ python3-dev ninja-build`. DeepSpeed launches `ninja` on the noninteractive SSH path even if the corresponding Python package is in the virtual environment. Run the following in each guest. The reference environments read the core environment through a path file. The core environment stays unchanged. The [wrapper](../benchmarks/guest-python) checks the native thread count and records the boot on every launch. Both reference processes check their own thread counts and compare boot digests.
+
+```sh
+set -e
+cd /opt/ht
+py/bin/python -m pip list --format=freeze > core.lock
+for env in trl zero; do
+  python3.12 -m venv "$env"
+  echo /opt/ht/py/lib/python3.12/site-packages > "$env/lib/python3.12/site-packages/hematrain.pth"
+done
+trl/bin/python -m pip install -c core.lock trl==1.20.0 datasets==5.2.0
+zero/bin/python -m pip install -c core.lock 'setuptools>=75' wheel ninja packaging
+export DS_ACCELERATOR=cpu DS_BUILD_OPS=0 MAX_JOBS=1
+zero/bin/python -m pip install --no-build-isolation -c core.lock deepspeed==0.20.4
+zero/bin/python -c 'from deepspeed.comm.torch import build_shm_op; build_shm_op()'
+for env in py trl zero; do
+  "$env/bin/python" -m pip check
+  install -m 0700 /mnt/shared/benchmarks/guest-python "$env/bin/guest-python"
+done
+```
+
+DeepSpeed can still compile its shared-memory extension when the communication backend starts. The explicit build above does that once before timing. These guests have one process each and use Gloo between hosts. PyTorch uses the same DDP settings as HemaTrain, including deferred gradient copies, with an independent training loop. The TRL control uses `SFTTrainer` with a matched stream and global target count. The separate `trl-shared` control substitutes HemaTrain's cross entropy inside that loop. It measures trainer-loop overhead and cannot establish a win over TRL's own loss.
+
+On the controller, select one reference and batch size per invocation. We ran all four at both 4 and 8. Run one at a time and keep any rejection file.
+
+```sh
+ref=deepspeed
+batch=4
+case "$ref" in
+  ddp) env=py ;;
+  trl|trl-shared) env=trl ;;
+  deepspeed) env=zero ;;
+esac
+name="$lab/vm-$ref-$batch"
+HEMATRAIN_REMOTE_PYTHON="/opt/ht/$env/bin/guest-python" python -m benchmarks.crossover \
+  --cluster "$lab/shared.json" --checkout /mnt/shared \
+  --model /opt/ht/model --banking77 /mnt/shared/banking77 \
+  --reference "$ref" --batch "$batch" --repeats 6 --timeout 1200 \
+  --report "$name.json" --diagnostic "$name-rejected.json"
+```
+
+Order alternates across six pairs. The first 32 examples warm up each process. Time covers the next 160 examples through the last optimizer step, including the slower worker's time. A final untimed HemaTrain update keeps checkpointing outside this window. The controller rejects missing updates, inconsistent ranks, mismatched workloads and any warmup or measured step outside the [loss tolerance](../benchmarks/rc2.md#how-to-read-the-speed-tests). A rejected numerical comparison exits nonzero and writes the diagnostic without timings. The command leaves a distinct sibling of the configured output on the shared volume for every native trial.
+
+### Compare complete GRPO jobs
+
+Finish the scale tests and collect both guest identities before interrupting either machine. Train the shared SFT adapter once, then reopen it to verify the export.
 
 ```sh
 set -eo pipefail
@@ -87,6 +144,131 @@ lab=runs/rc2-vm
 python -m benchmarks.guest --lab "$lab" witness
 bin/hematrain run "$lab/shared.json" > "$lab/sft.jsonl"
 bin/hematrain run "$lab/shared.json" > "$lab/sft-reopen.jsonl"
+HEMATRAIN_REMOTE_PYTHON=/opt/ht/trl/bin/guest-python python -m benchmarks.online \
+  --lab "$lab" --model models/SmolLM2-135M-Instruct --banking77 data/banking77 \
+  --report "$lab/vm-online.json"
+```
+
+This [experiment](../benchmarks/online.py) expects the aliases, shared mount, model, adapters and script locations shown here. The last two input paths are local to the controller for independent evaluation. Both trainers start from the exact same step-144 adapter. The controller alternates which goes first over seeds 42–47. Each rank processes two prompts per batch and generates four replies per prompt. We reorder the input to TRL's unshuffled sampler to match HemaTrain's rank assignments, including the beginning-of-sequence token. The reward callback checks example IDs on every generation batch.
+
+TRL runs `GRPOTrainer.train()` with its own generation and optimizer. Both jobs train for eight batches and two optimizer steps per batch, save optimizer checkpoints after updates 8 and 16 and export an adapter. Startup, generation, training, checkpointing, export and shutdown count. A fresh Transformers model grades each export outside the clock. A speed ratio requires at least 144 correct codes with EOS out of 160 for every final adapter. Compare the grades with the starting adapter too. This fixed budget does not measure time to first reach a score. Sampling, reward normalization and implementation-specific saves differ. See [the objective comparison](research.md#comparing-grpo-learners).
+
+### Reserve questions for the learning check
+
+Keep both training guests running and all exports intact. The [protocol](../benchmarks/rc2.md#additional-test-of-policy-learning) fixes a second starting point at exactly one supervised epoch. The script uses the same shard and optimizer as the first 48 steps of the original job. It requires the same two guests, with no retry. Use the same `lab` directory and fresh output paths.
+
+```sh
+set -eo pipefail
+lab=runs/rc2-vm
+python - "$lab" <<'PY'
+import json, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+job = json.loads((root / "shared.json").read_bytes())
+job["cluster"].update(min_nodes=2, retries=0)
+job["train"].update(steps=48, output="/mnt/ht/early")
+with (root / "early.json").open("x") as f:
+    print(json.dumps(job, indent=2), file=f)
+PY
+HEMATRAIN_REMOTE_PYTHON=/opt/ht/py/bin/guest-python \
+  bin/hematrain run "$lab/early.json" > "$lab/early.jsonl"
+HEMATRAIN_REMOTE_PYTHON=/opt/ht/trl/bin/guest-python python -m benchmarks.online \
+  --lab "$lab" --model models/SmolLM2-135M-Instruct --banking77 data/banking77 \
+  --sft-steps 48 --report "$lab/vm-online-48.json"
+python -m benchmarks.holdout --lab "$lab" --model models/SmolLM2-135M-Instruct \
+  --banking77 data/banking77 --report "$lab/vm-holdout.json"
+```
+
+The [holdout evaluator](../benchmarks/holdout.py) uses only examples outside the supervised, reinforcement and official test splits. It verifies the source data, checks the order and hash of all 347 reserved prompts, and grades the two initial adapters and every final adapter. It checks export weights and PEFT configuration. For TRL it also reproduces every official evaluation from the stored adapter. The configuration hashes correspond to the lab's exact model path and the two possible orders of the target modules. The evaluation runs on the controller and contributes no time to the speed comparison.
+
+### Isolate the effect of sharing on the weaker policy
+
+We observed a quality gap between the two trainers from the one-epoch adapter. To check whether sharing caused it, run the same six HemaTrain trials with sharing disabled. Run this diagnostic only after completing the other two-guest experiments that need timings, before the power cut. It uses the original official questions. It records no timing comparison and does not access the additional 347 questions.
+
+```sh
+set -e
+HEMATRAIN_REMOTE_PYTHON=/opt/ht/py/bin/guest-python python - runs/rc2/vm models/SmolLM2-135M-Instruct data/banking77 <<'PY'
+from pathlib import Path
+import os, sys, uuid
+from benchmarks import guest, online
+from benchmarks.compare import launch_native, write_new
+from benchmarks.pretrained import DIGESTS, directory_identity, public_splits, read_model
+from hematrain.config import decode
+
+lab, model, data = map(Path, sys.argv[1:])
+read_model(model)
+rows = public_splits(data)[2]
+base = directory_identity(DIGESTS)
+spec = decode((lab / "policy.json").read_text())
+spec["cluster"].update(min_nodes=2, retries=0)
+record = []
+for seed in online.SEEDS:
+    cfg = online.trial(seed, True, uuid.uuid4().hex, 48)
+    cfg["prefix_sharing"] = False
+    spec["train"] = cfg
+    job = lab / f"ordinary-{seed}.json"
+    write_new(job, spec)
+    events = launch_native(["bin/hematrain", "run", job], env=os.environ.copy(), timeout=1200)
+    (ready,) = [e for e in events if e["event"] == "ready"]
+    dest = cfg["output"] + "/adapter-000000000008"
+    online.check(events[-1].get("adapter") == dest, "ordinary export")
+    grade = guest.grade(dest, model, rows, 8, ready["fingerprint"], base)
+    fields = "step cursor attempt world tokens reward_mean loss committed sequence_count".split()
+    steps = [{k:e[k] for k in fields} for e in events if e["event"] == "step"]
+    record.append(dict(seed=seed, ready=ready, steps=steps, **grade,
+                       boots=[e for e in events if e["event"] == "guest_boot"]))
+    print("Recorded ordinary run", seed, flush=True)
+write_new(lab / "vm-ordinary.json", record)
+PY
+```
+
+Compare all outcomes with the corresponding HemaTrain grades in `vm-online-48.json`, pairing by seed. The [offline checks](../benchmarks/report.py) also compare each update’s loss, reward mean, target count and training cursor. Matching aggregate counts cannot prove that every sampled token was identical.
+
+### Check the same actions and loss formula
+
+This extra test runs on the controller using the Mac TRL environment. Keep the verified guest aliases available to retrieve the adapter. Check the copied manifest against the recorded step-48 parent before running either comparison. The local `policy-data` folder below is the one from the [Mac reproduction](../benchmarks/rc2.md#reproduce-rc2).
+
+```sh
+lab=runs/rc2-vm
+out=runs/rc2-study
+python - "$lab" <<'PY'
+import json, sys
+from pathlib import Path
+from benchmarks import guest, online
+from hematrain.model import _verify_export
+root = Path(sys.argv[1])
+dest = root / "early-adapter"
+dest.mkdir()
+parent = json.loads((root / "vm-online-48.json").read_bytes())["parent"]["manifest"]
+for name in ("adapter_config.json", "adapter_model.safetensors", "hematrain.json", "README.md"):
+    with (dest / name).open("xb") as output:
+        output.write(guest.fetch("htb", "cat", online.PARENTS[48] + "/" + name))
+assert _verify_export(dest, step=48, fingerprint=parent["run_fingerprint"],
+                      base_id=parent["base_id"]) == parent
+PY
+```
+
+Run these commands separately. The observed outcome for each was a nonzero exit with `GRPO losses differ` on batch 16, rank 1. Inspect the corresponding `-rejected.json` and check that no times survived. Other errors, including a missing result file, are not evidence of a reproduced rejection.
+
+```sh
+python -m benchmarks.policy_steps --model models/SmolLM2-135M-Instruct \
+  --adapter "$lab/early-adapter" --data "$out/stages-42/policy-data" \
+  --steps 8 --repeats 6 --report "$lab/policy-early.json"
+```
+
+```sh
+python -m benchmarks.policy_steps --model models/SmolLM2-135M-Instruct \
+  --adapter "$lab/early-adapter" --data "$out/stages-42/policy-data" \
+  --steps 8 --repeats 2 --probe-rows --report "$lab/policy-early-probe.json"
+```
+
+The second command turns off sharing and adds two untimed checks before the TRL optimizer steps. The first compares the objectives at identical token scores. The second recomputes ordinary token scores with the same TRL policy weights. The extra forwards make this mode unsuitable for timing, even if the numerical checks pass.
+
+### Interrupt GRPO
+
+Before the interruption, install one further wrapper, `/opt/ht/launch-loss`, mode 0700. Omit the `guest_boot` print used for timing. Change the log path from `"$0.boots"` to `/mnt/ht/launch-loss-hta.boots` on the writer and `/mnt/ht/launch-loss-htb.boots` on the survivor. The shared logs outlive the first guest. The [collector](../benchmarks/guest.py) expects pinned SSH aliases `hta` and `htb`. Both guests must have the Linux launcher installed as `/usr/local/bin/hematrain`. Keep the Python environment at `/opt/ht/py`.
+
+```sh
 bin/hematrain qualify "$lab/policy.json"
 HEMATRAIN_REMOTE_PYTHON=/opt/ht/launch-loss bin/hematrain run "$lab/policy.json" \
   | python -m benchmarks.guest --lab "$lab" capture
@@ -95,7 +277,7 @@ bin/hematrain run "$lab/reopen.json" > "$lab/reopened.jsonl"
 
 The second SFT launch must reopen step 144. The collector retains the full 144-step SFT trace. The offline report rebuilds the expected run identities from the pinned inputs, worker package versions and export checksums. It rejects a policy started from any other supervised export. After GRPO step six with at least step four durable, cut power to **the disposable first guest only**. Time the interval until the next `ready` event. The second guest must resume at or beyond the last observed durable checkpoint. Verify its data cursor and finish the entire 16-batch run. The last command reopens the final export. The completed job covers two epochs of 32 prompts, each with four responses. Sum valid actions only over committed batches. Replayed batches replace earlier attempts. The final `done` event counts only the successful attempt's tokens and samples.
 
-The `capture` command prints a request on standard error. It has no power controls. The timer includes the operator delay between the request and the actual power cut. The measured run used the same `capture` function with a callback that stopped just the disposable writer guest in the lab's dedicated virtual machine namespace. It recorded the step stream and outage interval in `loss.jsonl` and `failure.json`.
+The `capture` command prints a request on standard error. It has no power controls. The timer includes the operator delay between the request and the actual power cut. The measured run used the same `capture` function with a callback that stopped just the disposable writer guest in the lab's dedicated virtual machine namespace. It recorded the step stream and outage interval in `loss.jsonl` and `failure.json`. The callback also captured both VM statuses from the hypervisor before the job and immediately after a forced stop. The witness records the NFS mount flags and launcher hashes. The collector compares both installed Python packages with the wheel.
 
 After recovery, set `image` to the original guest disk image. Describe the actual setup in the two text fields. From the controller run
 

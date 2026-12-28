@@ -75,3 +75,37 @@ def test_direction_requires_five_seeds_and_both_averages(wins, low, loss, eligib
     start = dict(balanced=0.7, nll=0.25)
     rows = [dict(exact=1, balanced=0.72 if i < wins else low, nll=loss) for i in range(6)]
     assert holdout.direction(start, rows)["consistent"] is eligible
+
+
+def test_holdout_joins_every_policy_to_verified_exports_and_all_greedy_labels():
+    from benchmarks.report import read
+
+    raw = read("rc2/vm-holdout")
+    runs = {step: read("rc2/" + f) for step, f in holdout.FILES.items()}
+    assert len(raw["scores"]) == 26
+    assert set(holdout.summarize(raw, runs)) == {48, 144}
+    score = raw["scores"]["48-trl-47"]
+    for field, problem in (
+        ("adapter_sha256", "export identities"),
+        ("config_sha256", "adapter configuration"),
+    ):
+        original = score[field]
+        score[field] = "0" * 64
+        with pytest.raises(ValueError, match=problem):
+            holdout.summarize(raw, runs)
+        score[field] = original
+    score["official_recheck"]["outcomes"][0] = 8
+    with pytest.raises(ValueError, match="official recheck"):
+        holdout.summarize(raw, runs)
+
+
+def test_controlled_launch_rejects_a_different_early_supervised_trajectory(monkeypatch):
+    from benchmarks import report
+
+    read = report.read
+    raw = read("rc2/vm-online-48")
+    monkeypatch.setattr(report, "read", lambda name: raw if name == "rc2/vm-online-48" else read(name))
+    assert not report.guest_online(48)["paired"]
+    next(e for e in raw["supervised"] if e["event"] == "step")["loss"] += 1
+    with pytest.raises(ValueError, match="vm-online-48"):
+        report.guest_online(48)

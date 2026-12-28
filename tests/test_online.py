@@ -63,3 +63,50 @@ def test_out_of_scope_online_paths_and_seeds_are_never_used():
             job = online.trial(42, native, "a" * 32, steps)
             assert job["adapter"] == online.PARENTS[steps]
             assert job["steps"] == 8
+
+
+def test_online_workflow_admits_time_only_after_every_grade_and_prompt():
+    from benchmarks.report import read
+
+    raw = read("rc2/vm-online")
+    for t in raw["trials"]:
+        for arm in online.ARMS:
+            t[arm]["evaluation"].update(
+                outcomes=[2] * 144 + [0] * 16,
+                exact_with_eos=144,
+                correct_code=144,
+            )
+    assert len(online.summarize(raw)["paired"]) == 6
+    raw["trials"][-1]["trl"]["evaluation"].update(
+        outcomes=[2] * 143 + [0] * 17,
+        exact_with_eos=143,
+        correct_code=143,
+    )
+    assert not online.summarize(raw)["paired"]
+    assert online.summarize(raw)["median"] is None
+    row = raw["trials"][0]["trl"]["ranks"][1]
+    row["trace"][1]["prompts"].reverse()
+    with pytest.raises(ValueError, match="prompt assignment"):
+        online.summarize(raw)
+    row["trace"][1]["prompts"].reverse()
+    row["checkpoints"].pop()
+    with pytest.raises(ValueError, match="checkpoints"):
+        online.summarize(raw)
+
+
+def test_full_loop_report_validates_both_raw_ranks_and_native_boot(monkeypatch):
+    from benchmarks import report
+
+    key = "rc2/vm-ddp-4"
+    read = report.read
+    raw = read(key)
+    monkeypatch.setattr(report, "read", lambda name: raw if name == key else read(name))
+    assert report.guest_reference("ddp", 4)["file"] == key
+    boots = raw["runs"]["hematrain"][0]["boot_digests"]
+    boots.reverse()
+    with pytest.raises(ValueError, match="vm-ddp"):
+        report.guest_reference("ddp", 4)
+    boots.reverse()
+    raw["ranks"][0][1]["tokens"] -= 1
+    with pytest.raises(RuntimeError, match="ranks disagree"):
+        report.guest_reference("ddp", 4)

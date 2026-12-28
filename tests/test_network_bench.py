@@ -336,3 +336,34 @@ def test_traffic_cross_checks_transmit_and_receive():
         end[1]["rx"] = value
         with pytest.raises(RuntimeError, match="counter"):
             traffic(start, end)
+
+
+def test_precision_time_needs_all_six_grades_and_exact_inputs(monkeypatch):
+    from benchmarks import report
+
+    read = report.read
+    data = read("rc2/linux-precision")
+    monkeypatch.setattr(report, "read", lambda k: data if k == "rc2/linux-precision" else read(k))
+    trials = data["precision"]["trials"]
+
+    def score(row, correct):
+        row["grpo"]["evaluation"].update(
+            outcomes=[2] * correct + [0] * (160 - correct), exact_with_eos=correct, correct_code=correct
+        )
+
+    for trial in trials:
+        score(trial, 144)
+    assert len(report.precision_study()["paired"]) == 3
+    for trial in trials:
+        score(trial, 143)
+        assert not report.precision_study()["paired"]
+        score(trial, 144)
+    for stage, field in [("sft", "input_sha256"), ("grpo", "initial_adapter_sha256")]:
+        original = trials[3][stage][field]
+        trials[3][stage][field] = "0" * 64
+        with pytest.raises(ValueError, match="linux-precision"):
+            report.precision_study()
+        trials[3][stage][field] = original
+    trials[3]["sft"]["worker"]["workload"] = "a" * 64
+    with pytest.raises(ValueError, match="linux-precision"):
+        report.precision_study()

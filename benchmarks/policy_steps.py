@@ -149,7 +149,54 @@ class Capture:
         self.rollouts.append(rollout)
 
 
-def reference_step(model, base, tokenizer, batches, optimizer, cfg, trainer):
+def probe_loss(model, cfg, trainer, inputs, rollout, probes):
+    """Hold TRL weights fixed. Separate scoring drift from objective drift."""
+    import torch
+
+    from hematrain.grpo import _selected_logps, grpo_objective
+
+    scores = []
+    original = trainer._get_per_token_logps_and_entropies
+
+    def capture(*args, **kwargs):
+        result = original(*args, **kwargs)
+        scores.append(result[0])
+        return result
+
+    with patch.object(trainer, "_get_per_token_logps_and_entropies", capture):
+        loss = trainer.compute_loss(model, inputs)
+    (current,) = scores
+    # Stop at the token scores without writing any model parameter gradients.
+    (expected,) = torch.autograd.grad(loss, current, retain_graph=True)
+    leaf = current.detach().requires_grad_()
+    options = dict(clip_epsilon=cfg.clip_epsilon, beta=cfg.beta)
+    matched, _ = grpo_objective(leaf, rollout, **options)
+    (actual,) = torch.autograd.grad(matched, leaf)
+    # Same policy, history, reference, advantages and old log probabilities.
+    # Change only the current scoring forward before taking this Adam step.
+    with torch.no_grad():
+        n = rollout.completion_mask.size(1)
+        logits = model.module(
+            input_ids=rollout.input_ids,
+            attention_mask=rollout.attention_mask,
+            use_cache=False,
+            logits_to_keep=n + 1,
+        ).logits
+        ordinary = _selected_logps(logits[:, -n - 1 : -1], rollout.input_ids[:, -n:], cfg.temperature)
+        rescored, _ = grpo_objective(ordinary, rollout, **options)
+        valid = rollout.completion_mask
+        probes.append(
+            dict(
+                matched_loss=matched.item(),
+                max_score_grad_gap=(expected - actual).abs().max().item(),
+                ordinary_loss=rescored.item(),
+                max_current_gap=(ordinary - current).abs()[valid].max().item(),
+            )
+        )
+    return loss
+
+
+def reference_step(model, base, tokenizer, batches, optimizer, cfg, trainer, probes=None):
     """Same sampler, frozen initial reference and AdamW; independent DDP loss."""
     import torch
     from trl.trainer.utils import use_adapter
@@ -195,7 +242,11 @@ def reference_step(model, base, tokenizer, batches, optimizer, cfg, trainer):
                 ref_per_token_logps=r.ref_logps,
                 advantages=r.advantages,
             )
-            loss = trainer.compute_loss(model, inputs)
+            loss = (
+                trainer.compute_loss(model, inputs)
+                if probes is None
+                else probe_loss(model, cfg, trainer, inputs, r, probes)
+            )
             losses.append(loss.detach().clone())
             (loss / len(rollouts)).backward()
         torch.nn.utils.clip_grad_norm_(
@@ -206,7 +257,7 @@ def reference_step(model, base, tokenizer, batches, optimizer, cfg, trainer):
     return rollouts, losses
 
 
-def run(rank, folder, model_path, adapter, steps, repeats, output):
+def run(rank, folder, model_path, adapter, steps, repeats, output, probe_rows=False):
     import torch
     import torch.distributed as dist
     from torch.nn.parallel import DistributedDataParallel as DDP
@@ -226,7 +277,7 @@ def run(rank, folder, model_path, adapter, steps, repeats, output):
         mode="grpo",
         seed=42,
         max_length=96,
-        prefix_sharing=True,
+        prefix_sharing=not probe_rows,
         prefetch=0,
         **SETTINGS,
     )
@@ -291,6 +342,7 @@ def run(rank, folder, model_path, adapter, steps, repeats, output):
         opts = {k: torch.optim.AdamW(ps, lr=cfg.lr, weight_decay=0.0) for k, ps in params.items()}
         for step, batch in enumerate(batches):
             captures, losses, timing = {}, {}, {}
+            probes = [] if probe_rows else None
             for arm in order(trial, step):
                 torch.manual_seed(cfg.seed + trial * 1000 + step * 2 + rank)
                 capture = Capture()
@@ -311,7 +363,7 @@ def run(rank, folder, model_path, adapter, steps, repeats, output):
                     rs = capture.rollouts
                 else:
                     rs, local_losses = reference_step(
-                        rm, ref, tokenizer, [batch], opts[arm], cfg, trainer
+                        rm, ref, tokenizer, [batch], opts[arm], cfg, trainer, probes
                     )
                 cpu, wall = time.process_time() - cpu, time.perf_counter() - wall
                 timing[arm] = [wall, cpu]
@@ -333,6 +385,8 @@ def run(rank, folder, model_path, adapter, steps, repeats, output):
                 rewards=a.rewards.tolist(),
                 adapter_error=adapter_error(params[ARMS[0]], params[ARMS[1]]),
             )
+            if probe_rows:
+                local["probes"] = probes
             parts = [None, None]
             dist.all_gather_object(parts, (local, timing))
             values, clocks = zip(*parts, strict=True)
@@ -343,7 +397,7 @@ def run(rank, folder, model_path, adapter, steps, repeats, output):
                     warmup=step < min(2, steps - 1),
                     order=order(trial, step),
                     ranks=values,
-                    seconds=clocks,
+                    **({} if probe_rows else {"seconds": clocks}),
                 )
             )
             for peer, entry in enumerate(values):
@@ -395,7 +449,7 @@ def summarize(records):
     return result
 
 
-def worker(rank, root, folder, model, adapter, steps, repeats):
+def worker(rank, root, folder, model, adapter, steps, repeats, probe_rows=False):
     import torch
     import torch.distributed as dist
 
@@ -419,7 +473,7 @@ def worker(rank, root, folder, model, adapter, steps, repeats):
         timeout=timedelta(minutes=10),
     )
     try:
-        result = run(rank, folder, model, adapter, steps, repeats, root / f"trl-{rank}")
+        result = run(rank, folder, model, adapter, steps, repeats, root / f"trl-{rank}", probe_rows)
         if rank == 0:
             write_new(root / "result.json", result)
     finally:
@@ -434,6 +488,11 @@ def main():
         "--steps", type=int, default=8, help="paired batches per trial including up to two warmups"
     )
     p.add_argument("--repeats", type=int, default=6, help="even number of trials")
+    p.add_argument(
+        "--probe-rows",
+        action="store_true",
+        help="disable sharing and compare fixed-weight scores and objective gradients without timing",
+    )
     args = p.parse_args()
     if not 1 <= args.steps <= 8 or args.repeats < 2 or args.repeats % 2:
         p.error("one to eight steps and an even repeat count of at least two are required")
@@ -470,6 +529,7 @@ def main():
                 args.adapter.resolve(),
                 args.steps,
                 args.repeats,
+                args.probe_rows,
             ),
             nprocs=2,
         )
@@ -506,13 +566,16 @@ def main():
         settings=SETTINGS,
         repeats=args.repeats,
         seed=42,
+        probe_rows=args.probe_rows,
+        prefix_sharing=not args.probe_rows,
     )
     if not result["accepted"]:
         write_new(failure, result)
         raise SystemExit(
             f"Rejected at batch {len(result['records'])} on rank {result['rank']}: {result['reason']}. See {failure}"
         )
-    result["summary"] = summarize(result["records"])
+    if not args.probe_rows:
+        result["summary"] = summarize(result["records"])
     write_new(args.report, result)
 
 

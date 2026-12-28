@@ -1,0 +1,1859 @@
+{
+  "accepted": false,
+  "rank": 1,
+  "reason": "GRPO losses differ",
+  "records": [
+    {
+      "trial": 0,
+      "step": 0,
+      "warmup": true,
+      "order": [
+        "hematrain",
+        "trl_objective"
+      ],
+      "ranks": [
+        {
+          "rollouts": {
+            "hematrain": "46f7674c387a944a7d276da7553e232caac6427e665929a163743c3cb053a2e1",
+            "trl_objective": "46f7674c387a944a7d276da7553e232caac6427e665929a163743c3cb053a2e1"
+          },
+          "logp_gaps": {
+            "old_logps": 0.0,
+            "ref_logps": 7.633864879608154e-05
+          },
+          "losses": {
+            "hematrain": [
+              -1.0728836059570312e-06,
+              -0.01784077286720276
+            ],
+            "trl_objective": [
+              -7.897615432739258e-07,
+              -0.017836369574069977
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.6323327145073563e-05,
+            "max_abs": 9.27317887544632e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": -7.897615432739258e-07,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -1.0728836059570312e-06,
+              "max_current_gap": 7.633864879608154e-05
+            },
+            {
+              "matched_loss": -0.017836369574069977,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.017837539315223694,
+              "max_current_gap": 7.652025669813156e-05
+            }
+          ]
+        },
+        {
+          "rollouts": {
+            "hematrain": "c2d14c20f54947dcdbbe32bf961e9eddeeb6eeca73ef5215d275e007d014423d",
+            "trl_objective": "c2d14c20f54947dcdbbe32bf961e9eddeeb6eeca73ef5215d275e007d014423d"
+          },
+          "logp_gaps": {
+            "old_logps": 0.0,
+            "ref_logps": 9.104609489440918e-05
+          },
+          "losses": {
+            "hematrain": [
+              2.518296241760254e-06,
+              -0.011277839541435242
+            ],
+            "trl_objective": [
+              3.5241246223449707e-06,
+              -0.011274918913841248
+            ]
+          },
+          "actions": 17,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.6323327145073563e-05,
+            "max_abs": 9.27317887544632e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 3.5241246223449707e-06,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 2.518296241760254e-06,
+              "max_current_gap": 9.104609489440918e-05
+            },
+            {
+              "matched_loss": -0.011274918913841248,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.011276379227638245,
+              "max_current_gap": 8.992478251457214e-05
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trial": 0,
+      "step": 1,
+      "warmup": true,
+      "order": [
+        "trl_objective",
+        "hematrain"
+      ],
+      "ranks": [
+        {
+          "rollouts": {
+            "trl_objective": "5b988c72f246b05e5929bf0bb97b4e34b3ebb347e4fba0d00d28a78669c95dbe",
+            "hematrain": "5b988c72f246b05e5929bf0bb97b4e34b3ebb347e4fba0d00d28a78669c95dbe"
+          },
+          "logp_gaps": {
+            "old_logps": 1.9550323486328125e-05,
+            "ref_logps": 8.507445454597473e-05
+          },
+          "losses": {
+            "trl_objective": [
+              -5.960464477539063e-08,
+              -0.003000602126121521
+            ],
+            "hematrain": [
+              2.5331974029541016e-07,
+              -0.003004983067512512
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            1.0,
+            0.0,
+            1.0,
+            1.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.668374170549214e-05,
+            "max_abs": 9.309779852628708e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": -5.960464477539063e-08,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 1.043081283569336e-07,
+              "max_current_gap": 8.376315236091614e-05
+            },
+            {
+              "matched_loss": -0.003000602126121521,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.003000617027282715,
+              "max_current_gap": 8.395034819841385e-05
+            }
+          ]
+        },
+        {
+          "rollouts": {
+            "trl_objective": "106e699fd9b6aed6f32fec5d52c2f122f8c81a00e5740281c06d88bdbde6e28d",
+            "hematrain": "106e699fd9b6aed6f32fec5d52c2f122f8c81a00e5740281c06d88bdbde6e28d"
+          },
+          "logp_gaps": {
+            "old_logps": 1.7881393432617188e-05,
+            "ref_logps": 7.940363138914108e-05
+          },
+          "losses": {
+            "trl_objective": [
+              2.4273991584777832e-05,
+              -0.007586374878883362
+            ],
+            "hematrain": [
+              2.514570951461792e-05,
+              -0.007586270570755005
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            1.0,
+            1.0,
+            0.0,
+            1.0,
+            1.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.668374170549214e-05,
+            "max_abs": 9.309779852628708e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 2.4273991584777832e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 2.4393200874328613e-05,
+              "max_current_gap": 7.901620119810104e-05
+            },
+            {
+              "matched_loss": -0.007586374878883362,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.007586956024169922,
+              "max_current_gap": 7.994286715984344e-05
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trial": 0,
+      "step": 2,
+      "warmup": false,
+      "order": [
+        "hematrain",
+        "trl_objective"
+      ],
+      "ranks": [
+        {
+          "rollouts": {
+            "hematrain": "e2b7de8e5b55b3529f60fe52c2782690da6b04d7e82e4954be555fee370f723f",
+            "trl_objective": "e2b7de8e5b55b3529f60fe52c2782690da6b04d7e82e4954be555fee370f723f"
+          },
+          "logp_gaps": {
+            "old_logps": 1.5974044799804688e-05,
+            "ref_logps": 8.040014654397964e-05
+          },
+          "losses": {
+            "hematrain": [
+              4.442781209945679e-05,
+              0.001704588532447815
+            ],
+            "trl_objective": [
+              4.5806169509887695e-05,
+              0.0017039328813552856
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.6882648196769878e-05,
+            "max_abs": 9.333156049251556e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 4.5806169509887695e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 4.649162292480469e-05,
+              "max_current_gap": 7.994379848241806e-05
+            },
+            {
+              "matched_loss": 0.0017039328813552856,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 0.0017042458057403564,
+              "max_current_gap": 7.990654557943344e-05
+            }
+          ]
+        },
+        {
+          "rollouts": {
+            "hematrain": "df244a31cac4ee706d032ff4c7b47202493f9c40ade1a7a9d8a99718adcadcb6",
+            "trl_objective": "df244a31cac4ee706d032ff4c7b47202493f9c40ade1a7a9d8a99718adcadcb6"
+          },
+          "logp_gaps": {
+            "old_logps": 2.2411346435546875e-05,
+            "ref_logps": 8.127931505441666e-05
+          },
+          "losses": {
+            "hematrain": [
+              2.9012560844421387e-05,
+              -0.0017816871404647827
+            ],
+            "trl_objective": [
+              2.746284008026123e-05,
+              -0.001783028244972229
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.6882648196769878e-05,
+            "max_abs": 9.333156049251556e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 2.746284008026123e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 2.833455801010132e-05,
+              "max_current_gap": 8.347444236278534e-05
+            },
+            {
+              "matched_loss": -0.001783028244972229,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.0017824918031692505,
+              "max_current_gap": 8.335616439580917e-05
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trial": 0,
+      "step": 3,
+      "warmup": false,
+      "order": [
+        "trl_objective",
+        "hematrain"
+      ],
+      "ranks": [
+        {
+          "rollouts": {
+            "trl_objective": "0cc1e68f4766edee13b72001c62ea26683af3ce2344508e850ce29867bd2278a",
+            "hematrain": "0cc1e68f4766edee13b72001c62ea26683af3ce2344508e850ce29867bd2278a"
+          },
+          "logp_gaps": {
+            "old_logps": 2.3365020751953125e-05,
+            "ref_logps": 8.125882595777512e-05
+          },
+          "losses": {
+            "trl_objective": [
+              0.00014771521091461182,
+              -0.00041507184505462646
+            ],
+            "hematrain": [
+              0.00014847517013549805,
+              -0.00041225552558898926
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.6981961380224675e-05,
+            "max_abs": 9.342655539512634e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 0.00014771521091461182,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 0.00014775991439819336,
+              "max_current_gap": 8.441880345344543e-05
+            },
+            {
+              "matched_loss": -0.00041507184505462646,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.00041513144969940186,
+              "max_current_gap": 8.510984480381012e-05
+            }
+          ]
+        },
+        {
+          "rollouts": {
+            "trl_objective": "d43adf34763ee2eda03af259dff934c3de5d03042fb62982df441685dd7a938b",
+            "hematrain": "d43adf34763ee2eda03af259dff934c3de5d03042fb62982df441685dd7a938b"
+          },
+          "logp_gaps": {
+            "old_logps": 2.5391578674316406e-05,
+            "ref_logps": 8.167605847120285e-05
+          },
+          "losses": {
+            "trl_objective": [
+              9.53972339630127e-05,
+              -0.0047725290060043335
+            ],
+            "hematrain": [
+              9.514391422271729e-05,
+              -0.004775121808052063
+            ]
+          },
+          "actions": 18,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.6981961380224675e-05,
+            "max_abs": 9.342655539512634e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 9.53972339630127e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 9.541958570480347e-05,
+              "max_current_gap": 8.208025246858597e-05
+            },
+            {
+              "matched_loss": -0.0047725290060043335,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.0047728270292282104,
+              "max_current_gap": 8.123088628053665e-05
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trial": 0,
+      "step": 4,
+      "warmup": false,
+      "order": [
+        "hematrain",
+        "trl_objective"
+      ],
+      "ranks": [
+        {
+          "rollouts": {
+            "hematrain": "7a1086cabc65c11c2ddfaa6c8e0d5c57d1bee90ec4e0a89ff12bb8411087dfb8",
+            "trl_objective": "7a1086cabc65c11c2ddfaa6c8e0d5c57d1bee90ec4e0a89ff12bb8411087dfb8"
+          },
+          "logp_gaps": {
+            "old_logps": 1.3589859008789062e-05,
+            "ref_logps": 7.947441190481186e-05
+          },
+          "losses": {
+            "hematrain": [
+              4.932284355163574e-06,
+              -0.001028016209602356
+            ],
+            "trl_objective": [
+              7.316470146179199e-06,
+              -0.0010268986225128174
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            1.0,
+            0.0,
+            1.0,
+            1.0,
+            1.0,
+            0.0,
+            1.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.706018520053476e-05,
+            "max_abs": 9.35802236199379e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 7.316470146179199e-06,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 6.496906280517578e-06,
+              "max_current_gap": 7.858127355575562e-05
+            },
+            {
+              "matched_loss": -0.0010268986225128174,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.001027524471282959,
+              "max_current_gap": 7.983297109603882e-05
+            }
+          ]
+        },
+        {
+          "rollouts": {
+            "hematrain": "bb26e9c757d7c6c4f66d7f11224b745a8887b6d6833af369e248ce8b19bdf7bf",
+            "trl_objective": "bb26e9c757d7c6c4f66d7f11224b745a8887b6d6833af369e248ce8b19bdf7bf"
+          },
+          "logp_gaps": {
+            "old_logps": 1.609325408935547e-05,
+            "ref_logps": 8.277222514152527e-05
+          },
+          "losses": {
+            "hematrain": [
+              3.984570503234863e-05,
+              -0.0019575953483581543
+            ],
+            "trl_objective": [
+              4.127621650695801e-05,
+              -0.001954987645149231
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            1.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.706018520053476e-05,
+            "max_abs": 9.35802236199379e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 4.127621650695801e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 4.045665264129639e-05,
+              "max_current_gap": 8.219387382268906e-05
+            },
+            {
+              "matched_loss": -0.001954987645149231,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.0019556134939193726,
+              "max_current_gap": 8.312053978443146e-05
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trial": 0,
+      "step": 5,
+      "warmup": false,
+      "order": [
+        "trl_objective",
+        "hematrain"
+      ],
+      "ranks": [
+        {
+          "rollouts": {
+            "trl_objective": "7e86b86eaac376938a96bc94d61d769f13b864e682c3939b5f7982cff5bef7e8",
+            "hematrain": "7e86b86eaac376938a96bc94d61d769f13b864e682c3939b5f7982cff5bef7e8"
+          },
+          "logp_gaps": {
+            "old_logps": 2.2292137145996094e-05,
+            "ref_logps": 8.469168096780777e-05
+          },
+          "losses": {
+            "trl_objective": [
+              0.0001109093427658081,
+              -0.0024747252464294434
+            ],
+            "hematrain": [
+              0.00010956823825836182,
+              -0.0024702101945877075
+            ]
+          },
+          "actions": 18,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            1.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.7119662516051903e-05,
+            "max_abs": 9.368918836116791e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 0.0001109093427658081,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 0.00011146068572998047,
+              "max_current_gap": 8.25216993689537e-05
+            },
+            {
+              "matched_loss": -0.0024747252464294434,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.0024741441011428833,
+              "max_current_gap": 8.148979395627975e-05
+            }
+          ]
+        },
+        {
+          "rollouts": {
+            "trl_objective": "b3d991aab88d49240d9532d89396ea1f87fb9f1b818c38e06db0112e84947bfe",
+            "hematrain": "b3d991aab88d49240d9532d89396ea1f87fb9f1b818c38e06db0112e84947bfe"
+          },
+          "logp_gaps": {
+            "old_logps": 3.039836883544922e-05,
+            "ref_logps": 8.109211921691895e-05
+          },
+          "losses": {
+            "trl_objective": [
+              3.0547380447387695e-05,
+              -0.003160640597343445
+            ],
+            "hematrain": [
+              3.039836883544922e-05,
+              -0.003159850835800171
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.7119662516051903e-05,
+            "max_abs": 9.368918836116791e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 3.0547380447387695e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 3.0413269996643066e-05,
+              "max_current_gap": 8.154939860105515e-05
+            },
+            {
+              "matched_loss": -0.003160640597343445,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.0031610578298568726,
+              "max_current_gap": 8.050259202718735e-05
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trial": 0,
+      "step": 6,
+      "warmup": false,
+      "order": [
+        "hematrain",
+        "trl_objective"
+      ],
+      "ranks": [
+        {
+          "rollouts": {
+            "hematrain": "d97a243dc9de336b32303c9928a482f2227eba834fb90b080ff1ffba972ad1b4",
+            "trl_objective": "d97a243dc9de336b32303c9928a482f2227eba834fb90b080ff1ffba972ad1b4"
+          },
+          "logp_gaps": {
+            "old_logps": 1.52587890625e-05,
+            "ref_logps": 7.976405322551727e-05
+          },
+          "losses": {
+            "hematrain": [
+              4.262149377609603e-05,
+              -0.0029767064843326807
+            ],
+            "trl_objective": [
+              4.182919656159356e-05,
+              -0.0029776087030768394
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.7131555068772286e-05,
+            "max_abs": 9.375903755426407e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 4.182919656159356e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 4.2666044464567676e-05,
+              "max_current_gap": 7.84299336373806e-05
+            },
+            {
+              "matched_loss": -0.0029776087030768394,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.002977395197376609,
+              "max_current_gap": 7.712189108133316e-05
+            }
+          ]
+        },
+        {
+          "rollouts": {
+            "hematrain": "3a375943d16a5f00b57325b05090375d65eb82b4e627d74bfcc18646b105c49d",
+            "trl_objective": "3a375943d16a5f00b57325b05090375d65eb82b4e627d74bfcc18646b105c49d"
+          },
+          "logp_gaps": {
+            "old_logps": 1.728534698486328e-05,
+            "ref_logps": 7.674098014831543e-05
+          },
+          "losses": {
+            "hematrain": [
+              8.036196231842041e-05,
+              -0.0032054483890533447
+            ],
+            "trl_objective": [
+              7.91698694229126e-05,
+              -0.003204628825187683
+            ]
+          },
+          "actions": 18,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.7131555068772286e-05,
+            "max_abs": 9.375903755426407e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 7.91698694229126e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 7.866322994232178e-05,
+              "max_current_gap": 8.021295070648193e-05
+            },
+            {
+              "matched_loss": -0.003204628825187683,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.003205403685569763,
+              "max_current_gap": 8.10772180557251e-05
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trial": 0,
+      "step": 7,
+      "warmup": false,
+      "order": [
+        "trl_objective",
+        "hematrain"
+      ],
+      "ranks": [
+        {
+          "rollouts": {
+            "trl_objective": "724d034a4db40729e32decf1551ae4e0237efad690ba32be60aaf67dbdf819dd",
+            "hematrain": "724d034a4db40729e32decf1551ae4e0237efad690ba32be60aaf67dbdf819dd"
+          },
+          "logp_gaps": {
+            "old_logps": 1.52587890625e-05,
+            "ref_logps": 8.189678192138672e-05
+          },
+          "losses": {
+            "trl_objective": [
+              6.0051679611206055e-05,
+              -0.0023843497037887573
+            ],
+            "hematrain": [
+              5.646049976348877e-05,
+              -0.0023849904537200928
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.7151334759546444e-05,
+            "max_abs": 9.380560368299484e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 6.0051679611206055e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 5.9604644775390625e-05,
+              "max_current_gap": 7.970444858074188e-05
+            },
+            {
+              "matched_loss": -0.0023843497037887573,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.002384856343269348,
+              "max_current_gap": 8.051469922065735e-05
+            }
+          ]
+        },
+        {
+          "rollouts": {
+            "trl_objective": "1743c9e60d4dfb835fb1b8f7c5734fc13b992419f940d30b87ebc9a528c5ae83",
+            "hematrain": "1743c9e60d4dfb835fb1b8f7c5734fc13b992419f940d30b87ebc9a528c5ae83"
+          },
+          "logp_gaps": {
+            "old_logps": 4.1961669921875e-05,
+            "ref_logps": 8.486118167638779e-05
+          },
+          "losses": {
+            "trl_objective": [
+              1.9653736671898514e-05,
+              -0.0013701273128390312
+            ],
+            "hematrain": [
+              1.551866444060579e-05,
+              -0.0013782037422060966
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            1.0,
+            0.0,
+            1.0,
+            0.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.7151334759546444e-05,
+            "max_abs": 9.380560368299484e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 1.9653736671898514e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 2.0157989638391882e-05,
+              "max_current_gap": 7.941853255033493e-05
+            },
+            {
+              "matched_loss": -0.0013701273128390312,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.001369711011648178,
+              "max_current_gap": 7.885042577981949e-05
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trial": 1,
+      "step": 0,
+      "warmup": true,
+      "order": [
+        "trl_objective",
+        "hematrain"
+      ],
+      "ranks": [
+        {
+          "rollouts": {
+            "trl_objective": "50fb6e4beab750a42ecdce16c1968ad0b330cde4f47c2d56a0e671bfe6af3f0e",
+            "hematrain": "50fb6e4beab750a42ecdce16c1968ad0b330cde4f47c2d56a0e671bfe6af3f0e"
+          },
+          "logp_gaps": {
+            "old_logps": 0.0,
+            "ref_logps": 7.839780300855637e-05
+          },
+          "losses": {
+            "trl_objective": [
+              2.980232238769531e-07,
+              -0.005975842475891113
+            ],
+            "hematrain": [
+              2.4586915969848633e-07,
+              -0.005978131666779518
+            ]
+          },
+          "actions": 18,
+          "completions": 8,
+          "rewards": [
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.8253012967761606e-05,
+            "max_abs": 8.727610111236572e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 2.980232238769531e-07,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 2.4586915969848633e-07,
+              "max_current_gap": 7.839780300855637e-05
+            },
+            {
+              "matched_loss": -0.005975842475891113,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.005976077169179916,
+              "max_current_gap": 7.802434265613556e-05
+            }
+          ]
+        },
+        {
+          "rollouts": {
+            "trl_objective": "01fd9c34cd12cd0e14ee7ebc5f31c3484b5d74483b70dc838dfbf2e0f0d69424",
+            "hematrain": "01fd9c34cd12cd0e14ee7ebc5f31c3484b5d74483b70dc838dfbf2e0f0d69424"
+          },
+          "logp_gaps": {
+            "old_logps": 0.0,
+            "ref_logps": 8.793361485004425e-05
+          },
+          "losses": {
+            "trl_objective": [
+              5.9157609939575195e-06,
+              -0.012486517429351807
+            ],
+            "hematrain": [
+              5.364418029785156e-06,
+              -0.012487620115280151
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.8253012967761606e-05,
+            "max_abs": 8.727610111236572e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 5.9157609939575195e-06,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 5.364418029785156e-06,
+              "max_current_gap": 8.793361485004425e-05
+            },
+            {
+              "matched_loss": -0.012486517429351807,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.012487709522247314,
+              "max_current_gap": 8.795876055955887e-05
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trial": 1,
+      "step": 1,
+      "warmup": true,
+      "order": [
+        "hematrain",
+        "trl_objective"
+      ],
+      "ranks": [
+        {
+          "rollouts": {
+            "hematrain": "34823b03a73f10c987580b5b009d6ad0952fa37576b57605fb7c795533182ef5",
+            "trl_objective": "34823b03a73f10c987580b5b009d6ad0952fa37576b57605fb7c795533182ef5"
+          },
+          "logp_gaps": {
+            "old_logps": 1.3589859008789062e-05,
+            "ref_logps": 8.507445454597473e-05
+          },
+          "losses": {
+            "hematrain": [
+              9.045004844665527e-06,
+              -0.0023477524518966675
+            ],
+            "trl_objective": [
+              2.041459083557129e-06,
+              -0.00235004723072052
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            0.0,
+            1.0,
+            1.0,
+            1.0,
+            1.0,
+            0.0,
+            1.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.852557761594653e-05,
+            "max_abs": 8.736457675695419e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 2.041459083557129e-06,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 2.3990869522094727e-06,
+              "max_current_gap": 8.280854672193527e-05
+            },
+            {
+              "matched_loss": -0.00235004723072052,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.002349868416786194,
+              "max_current_gap": 8.230656385421753e-05
+            }
+          ]
+        },
+        {
+          "rollouts": {
+            "hematrain": "a2739cfd7709c6eecff17aacaf0099923e74ea5a427bf1945e512d231f8d18c2",
+            "trl_objective": "a2739cfd7709c6eecff17aacaf0099923e74ea5a427bf1945e512d231f8d18c2"
+          },
+          "logp_gaps": {
+            "old_logps": 1.2874603271484375e-05,
+            "ref_logps": 7.940363138914108e-05
+          },
+          "losses": {
+            "hematrain": [
+              1.563131809234619e-05,
+              -0.005762055516242981
+            ],
+            "trl_objective": [
+              1.595914363861084e-05,
+              -0.005757749080657959
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            1.0,
+            0.0,
+            1.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.852557761594653e-05,
+            "max_abs": 8.736457675695419e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 1.595914363861084e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 1.6227364540100098e-05,
+              "max_current_gap": 8.031260222196579e-05
+            },
+            {
+              "matched_loss": -0.005757749080657959,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.005757763981819153,
+              "max_current_gap": 8.073728531599045e-05
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trial": 1,
+      "step": 2,
+      "warmup": false,
+      "order": [
+        "trl_objective",
+        "hematrain"
+      ],
+      "ranks": [
+        {
+          "rollouts": {
+            "trl_objective": "eaa3c2c1bffa0ca8b42cbc468c129410f7a17502608baaa0ae011b0023795714",
+            "hematrain": "eaa3c2c1bffa0ca8b42cbc468c129410f7a17502608baaa0ae011b0023795714"
+          },
+          "logp_gaps": {
+            "old_logps": 1.811981201171875e-05,
+            "ref_logps": 8.203554898500443e-05
+          },
+          "losses": {
+            "trl_objective": [
+              3.4049153327941895e-05,
+              0.0006703734397888184
+            ],
+            "hematrain": [
+              3.183633089065552e-05,
+              0.0006697177886962891
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.8644792362465523e-05,
+            "max_abs": 8.739344775676727e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 3.4049153327941895e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 3.476440906524658e-05,
+              "max_current_gap": 8.403230458498001e-05
+            },
+            {
+              "matched_loss": 0.0006703734397888184,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 0.0006711035966873169,
+              "max_current_gap": 8.383393287658691e-05
+            }
+          ]
+        },
+        {
+          "rollouts": {
+            "trl_objective": "451531597453ae8f6fcf8757c6628fe8161503030281627bad389538da9f95b0",
+            "hematrain": "451531597453ae8f6fcf8757c6628fe8161503030281627bad389538da9f95b0"
+          },
+          "logp_gaps": {
+            "old_logps": 1.1444091796875e-05,
+            "ref_logps": 8.340179920196533e-05
+          },
+          "losses": {
+            "trl_objective": [
+              2.6582776627037674e-05,
+              -0.0018279880750924349
+            ],
+            "hematrain": [
+              2.9411317882477306e-05,
+              -0.0018274158937856555
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.8644792362465523e-05,
+            "max_abs": 8.739344775676727e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 2.6582776627037674e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 2.6822983272722922e-05,
+              "max_current_gap": 8.425861597061157e-05
+            },
+            {
+              "matched_loss": -0.0018279880750924349,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.0018278759671375155,
+              "max_current_gap": 8.453056216239929e-05
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trial": 1,
+      "step": 3,
+      "warmup": false,
+      "order": [
+        "hematrain",
+        "trl_objective"
+      ],
+      "ranks": [
+        {
+          "rollouts": {
+            "hematrain": "146b7c79c51006cd460ed0417b71d19942dd6ef903795bbad49a1414334586fd",
+            "trl_objective": "146b7c79c51006cd460ed0417b71d19942dd6ef903795bbad49a1414334586fd"
+          },
+          "logp_gaps": {
+            "old_logps": 2.765655517578125e-05,
+            "ref_logps": 8.640345185995102e-05
+          },
+          "losses": {
+            "hematrain": [
+              4.601128603098914e-05,
+              -0.002969873370602727
+            ],
+            "trl_objective": [
+              4.726216138806194e-05,
+              -0.002965028863400221
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.875073940027505e-05,
+            "max_abs": 8.74008983373642e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 4.726216138806194e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 4.628263195627369e-05,
+              "max_current_gap": 8.66847112774849e-05
+            },
+            {
+              "matched_loss": -0.002965028863400221,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.002966185798868537,
+              "max_current_gap": 8.559133857488632e-05
+            }
+          ]
+        },
+        {
+          "rollouts": {
+            "hematrain": "83cec11ad2cb1d5381858885567bcea64fcf731f20be15393a22597e6c634e73",
+            "trl_objective": "83cec11ad2cb1d5381858885567bcea64fcf731f20be15393a22597e6c634e73"
+          },
+          "logp_gaps": {
+            "old_logps": 1.6450881958007812e-05,
+            "ref_logps": 8.031446486711502e-05
+          },
+          "losses": {
+            "hematrain": [
+              3.454089164733887e-05,
+              -0.00031629204750061035
+            ],
+            "trl_objective": [
+              3.471970558166504e-05,
+              -0.00031675398349761963
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            1.0,
+            0.0,
+            1.0,
+            1.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.875073940027505e-05,
+            "max_abs": 8.74008983373642e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 3.471970558166504e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 3.452599048614502e-05,
+              "max_current_gap": 7.952097803354263e-05
+            },
+            {
+              "matched_loss": -0.00031675398349761963,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.00031669437885284424,
+              "max_current_gap": 7.937289774417877e-05
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trial": 1,
+      "step": 4,
+      "warmup": false,
+      "order": [
+        "trl_objective",
+        "hematrain"
+      ],
+      "ranks": [
+        {
+          "rollouts": {
+            "trl_objective": "3b9d2d5ff2a1a359b658d54fdee75ccb3480d3c84e2a6178536034fa3782ce09",
+            "hematrain": "3b9d2d5ff2a1a359b658d54fdee75ccb3480d3c84e2a6178536034fa3782ce09"
+          },
+          "logp_gaps": {
+            "old_logps": 3.0040740966796875e-05,
+            "ref_logps": 8.868612349033356e-05
+          },
+          "losses": {
+            "trl_objective": [
+              3.939121961593628e-05,
+              -0.005610235035419464
+            ],
+            "hematrain": [
+              3.598630428314209e-05,
+              -0.005615308880805969
+            ]
+          },
+          "actions": 17,
+          "completions": 8,
+          "rewards": [
+            1.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.8820815967046656e-05,
+            "max_abs": 8.740834891796112e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 3.939121961593628e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 3.898143768310547e-05,
+              "max_current_gap": 8.727237582206726e-05
+            },
+            {
+              "matched_loss": -0.005610235035419464,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.005611032247543335,
+              "max_current_gap": 8.598342537879944e-05
+            }
+          ]
+        },
+        {
+          "rollouts": {
+            "trl_objective": "3f324442b3252ccab6bf5404f8ce2f46174cc94da88b55dff222e4f27430dacc",
+            "hematrain": "3f324442b3252ccab6bf5404f8ce2f46174cc94da88b55dff222e4f27430dacc"
+          },
+          "logp_gaps": {
+            "old_logps": 3.039836883544922e-05,
+            "ref_logps": 8.580554276704788e-05
+          },
+          "losses": {
+            "trl_objective": [
+              4.786252975463867e-05,
+              -0.002006739377975464
+            ],
+            "hematrain": [
+              5.130469799041748e-05,
+              -0.002003699541091919
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            1.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            1.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.8820815967046656e-05,
+            "max_abs": 8.740834891796112e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 4.786252975463867e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 4.735589027404785e-05,
+              "max_current_gap": 8.667446672916412e-05
+            },
+            {
+              "matched_loss": -0.002006739377975464,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.002007231116294861,
+              "max_current_gap": 8.561275899410248e-05
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trial": 1,
+      "step": 5,
+      "warmup": false,
+      "order": [
+        "hematrain",
+        "trl_objective"
+      ],
+      "ranks": [
+        {
+          "rollouts": {
+            "hematrain": "439c580940ebc0dc567378de017c4ae9989e2842da04b608428076cb1827998d",
+            "trl_objective": "439c580940ebc0dc567378de017c4ae9989e2842da04b608428076cb1827998d"
+          },
+          "logp_gaps": {
+            "old_logps": 3.1828880310058594e-05,
+            "ref_logps": 8.033774793148041e-05
+          },
+          "losses": {
+            "hematrain": [
+              5.892664194107056e-05,
+              -0.0018468201160430908
+            ],
+            "trl_objective": [
+              5.2072107791900635e-05,
+              -0.0018494278192520142
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0,
+            1.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.8859658666769974e-05,
+            "max_abs": 8.741393685340881e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 5.2072107791900635e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 5.250424146652222e-05,
+              "max_current_gap": 8.022226393222809e-05
+            },
+            {
+              "matched_loss": -0.0018494278192520142,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.0018490850925445557,
+              "max_current_gap": 7.84844160079956e-05
+            }
+          ]
+        },
+        {
+          "rollouts": {
+            "hematrain": "47b20810867bdbf60e6c185788cba4ca681f7460b3b905e28077b8515615a7c3",
+            "trl_objective": "47b20810867bdbf60e6c185788cba4ca681f7460b3b905e28077b8515615a7c3"
+          },
+          "logp_gaps": {
+            "old_logps": 2.956390380859375e-05,
+            "ref_logps": 8.109211921691895e-05
+          },
+          "losses": {
+            "hematrain": [
+              8.299379987875e-05,
+              8.868754230206832e-05
+            ],
+            "trl_objective": [
+              8.301914931507781e-05,
+              8.871167665347457e-05
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.8859658666769974e-05,
+            "max_abs": 8.741393685340881e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 8.301914931507781e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 8.296370651805773e-05,
+              "max_current_gap": 8.006952702999115e-05
+            },
+            {
+              "matched_loss": 8.871167665347457e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 8.8655055151321e-05,
+              "max_current_gap": 8.076522499322891e-05
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trial": 1,
+      "step": 6,
+      "warmup": false,
+      "order": [
+        "trl_objective",
+        "hematrain"
+      ],
+      "ranks": [
+        {
+          "rollouts": {
+            "trl_objective": "8fc67e0e37365f95b2ccb35322cac5ae7103917496b07c2ddc74b332d488c7ee",
+            "hematrain": "8fc67e0e37365f95b2ccb35322cac5ae7103917496b07c2ddc74b332d488c7ee"
+          },
+          "logp_gaps": {
+            "old_logps": 5.91278076171875e-05,
+            "ref_logps": 7.915496826171875e-05
+          },
+          "losses": {
+            "trl_objective": [
+              0.00013658344687428325,
+              0.00013224630674812943
+            ],
+            "hematrain": [
+              0.00013654664508067071,
+              0.0001322281314060092
+            ]
+          },
+          "actions": 18,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.8909337086370215e-05,
+            "max_abs": 8.742138743400574e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 0.00013658344687428325,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 0.00013661064440384507,
+              "max_current_gap": 8.09207558631897e-05
+            },
+            {
+              "matched_loss": 0.00013224630674812943,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 0.0001322737953159958,
+              "max_current_gap": 7.990002632141113e-05
+            }
+          ]
+        },
+        {
+          "rollouts": {
+            "trl_objective": "ee240826d722552fa14495a8b83fedccb9dd7498e1b168313eaf6a3ea5f6ae2d",
+            "hematrain": "ee240826d722552fa14495a8b83fedccb9dd7498e1b168313eaf6a3ea5f6ae2d"
+          },
+          "logp_gaps": {
+            "old_logps": 8.58306884765625e-06,
+            "ref_logps": 7.67335295677185e-05
+          },
+          "losses": {
+            "trl_objective": [
+              0.00010688602924346924,
+              -0.002728596329689026
+            ],
+            "hematrain": [
+              0.00010605156421661377,
+              -0.002729639410972595
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.8909337086370215e-05,
+            "max_abs": 8.742138743400574e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 0.00010688602924346924,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 0.00010640919208526611,
+              "max_current_gap": 7.582735270261765e-05
+            },
+            {
+              "matched_loss": -0.002728596329689026,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.002729088068008423,
+              "max_current_gap": 7.574725896120071e-05
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trial": 1,
+      "step": 7,
+      "warmup": false,
+      "order": [
+        "hematrain",
+        "trl_objective"
+      ],
+      "ranks": [
+        {
+          "rollouts": {
+            "hematrain": "6af001381bab5ddf76dd925a5cbd586eeab0ec61c2550f3b8f976e5c7112449f",
+            "trl_objective": "6af001381bab5ddf76dd925a5cbd586eeab0ec61c2550f3b8f976e5c7112449f"
+          },
+          "logp_gaps": {
+            "old_logps": 3.993511199951172e-05,
+            "ref_logps": 8.189678192138672e-05
+          },
+          "losses": {
+            "hematrain": [
+              2.6687979698181152e-05,
+              -0.00012472271919250488
+            ],
+            "trl_objective": [
+              2.3350119590759277e-05,
+              -0.00012770295143127441
+            ]
+          },
+          "actions": 16,
+          "completions": 8,
+          "rewards": [
+            1.0,
+            1.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.895268724183552e-05,
+            "max_abs": 8.742883801460266e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 2.3350119590759277e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 2.2843480110168457e-05,
+              "max_current_gap": 8.092354983091354e-05
+            },
+            {
+              "matched_loss": -0.00012770295143127441,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.00012798607349395752,
+              "max_current_gap": 8.032657206058502e-05
+            }
+          ]
+        },
+        {
+          "rollouts": {
+            "hematrain": "1b5cd1756b51a18ecd52c5d645512ac6d53425143744aa2a4e5f8db5fb7eb16c",
+            "trl_objective": "1b5cd1756b51a18ecd52c5d645512ac6d53425143744aa2a4e5f8db5fb7eb16c"
+          },
+          "logp_gaps": {
+            "old_logps": 3.337860107421875e-05,
+            "ref_logps": 7.927324622869492e-05
+          },
+          "losses": {
+            "hematrain": [
+              8.135288953781128e-05,
+              -0.010460898280143738
+            ],
+            "trl_objective": [
+              9.732693433761597e-05,
+              -0.010447770357131958
+            ]
+          },
+          "actions": 17,
+          "completions": 8,
+          "rewards": [
+            0.0,
+            1.0,
+            1.0,
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0
+          ],
+          "adapter_error": {
+            "relative_l2": 1.895268724183552e-05,
+            "max_abs": 8.742883801460266e-05,
+            "elements": 460800
+          },
+          "probes": [
+            {
+              "matched_loss": 9.732693433761597e-05,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": 9.015947580337524e-05,
+              "max_current_gap": 7.766298949718475e-05
+            },
+            {
+              "matched_loss": -0.010447770357131958,
+              "max_score_grad_gap": 0.0,
+              "ordinary_loss": -0.010455623269081116,
+              "max_current_gap": 7.858779281377792e-05
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "environment": {
+    "scope": "HemaTrain rl_step vs TRL compute_loss on DDP with a shared sampler",
+    "model": "HuggingFaceTB/SmolLM2-135M-Instruct",
+    "revision": "12fd25f77366fa6b3b4b768ec3050bf629380bac",
+    "backend": "gloo",
+    "device": "cpu",
+    "dtype": "float32",
+    "python": "3.12.14",
+    "platform": "macOS-26.6.2-arm64-arm-64bit",
+    "hardware": "Apple M4",
+    "runtime": "0.1.0rc2",
+    "versions": {
+      "torch": "2.16.0",
+      "trl": "1.20.0",
+      "transformers": "5.27.1",
+      "peft": "0.22.0",
+      "accelerate": "1.16.0"
+    },
+    "worker_source_sha256": "2ffc6d9f94019499ca981795083a00bdb5e63b72c1c4a08e44901e6563ae7281",
+    "benchmark_source_sha256": "20bd2cbe9e7e29480ec690b699e7a53d6793a1b8d82b4d7550cd2386bb3d66a2",
+    "trl_source_sha256": {
+      "grpo_trainer.py": "c76ed4ca83902f7c575dc1de63bd573a310624e35876e60657bc5d8dddaac22f",
+      "utils.py": "2f0ba23387fe96cb60b165479bab49e32976c761be0dbbec08ee7d045444d77f"
+    },
+    "data_sha256": "4bffd5adf45d94e7748bb54ea2e42ec5ced9677ce9d35a6858e8d32b7138740c",
+    "adapter_sha256": "71eb49d6c963ab8afbc900a1b7711179b852ec705a38651a1c7a68937e6b3537",
+    "workers": 2,
+    "threads": 1,
+    "steps": 8,
+    "global_prompts": 4,
+    "settings": {
+      "temperature": 1.25,
+      "beta": 0.02,
+      "clip_epsilon": 0.2,
+      "lr": 5e-05,
+      "generations": 4,
+      "max_new_tokens": 4,
+      "policy_updates": 2
+    },
+    "repeats": 2,
+    "seed": 42,
+    "probe_rows": true,
+    "prefix_sharing": false
+  }
+}
