@@ -66,9 +66,10 @@ def check_peer_digests(values):
         raise ValueError("the crossover requires two distinct Linux boot IDs")
 
 
-def summarize(rows, batch, warmup):
+def summarize(rows, batch, warmup, *, expected=None):
     counts, losses, seconds = zip(*rows, strict=True)
-    if any(n != 2 * batch for n in counts) or any(t <= 0 for t in seconds):
+    targets = tuple(expected) if expected is not None else (2 * batch,) * len(counts)
+    if counts != targets or min(counts) < 1 or any(t <= 0 for t in seconds):
         raise ValueError("unexpected crossover workload")
     elapsed = list(seconds[warmup:])
     total = sum(elapsed)

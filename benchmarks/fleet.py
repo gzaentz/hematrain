@@ -17,7 +17,7 @@ from hematrain.config import Train, decode
 
 from .compare import launch_native, native_window, paired_rates, validate_pair, write_new
 
-SWITCHES = ("prefix_sharing", "retain_rollout_weights", "scale_out")
+SWITCHES = ("prefix_sharing", "retain_rollout_weights", "scale_out", "full_retention")
 
 
 def variant(source, switch, enabled, steps, suffix):
@@ -49,6 +49,11 @@ def variant(source, switch, enabled, steps, suffix):
                 "host counts that both divide the batch exactly"
             )
         cluster["target_nodes"] = large if enabled else small
+    elif switch == "full_retention":
+        if not cfg.retain_rollout_weights or not cfg.rollout_weight_budget_mib:
+            raise ValueError("full_retention needs a positive rollout_weight_budget_mib")
+        if enabled:
+            job["train"]["rollout_weight_budget_mib"] = 0
     else:
         job["train"][switch] = enabled
         if switch == "retain_rollout_weights" and not enabled:
@@ -126,6 +131,14 @@ def race(source, switch, warmup, steps, repeats, execute, *, diagnostic=None):
             elif current != signature:
                 raise RuntimeError("fleet, runtime, data or model changed between runs")
             data[arm].append(record)
+        if switch == "full_retention":
+            full, limited = data["hematrain"][-1], data["standard"][-1]
+            if not (
+                full["sharded_units"] == limited["sharded_units"]
+                and full["retained_units"] > limited["retained_units"]
+                and full["retained_weight_bytes"] > limited["retained_weight_bytes"]
+            ):
+                raise RuntimeError("weight budget did not reduce retained units and bytes")
         validate_pair(
             data["hematrain"][-1], data["standard"][-1], trial + 1, diagnostic, baseline="standard"
         )
@@ -156,7 +169,7 @@ def main():
         "--switch",
         choices=SWITCHES,
         default=SWITCHES[0],
-        help="toggle one setting or compare target_nodes with min_nodes at a fixed global batch",
+        help="full_retention lifts the configured weight budget in one arm and requires space for the full gathered model",
     )
     p.add_argument("--launcher", type=Path, default=Path("bin/hematrain"))
     p.add_argument("--warmup", type=int, default=2)

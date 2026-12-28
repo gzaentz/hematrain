@@ -242,3 +242,36 @@ def test_budget_is_disabled_for_control_and_verified_for_candidate():
     seq[0]["retained_weight_bytes"] = (256 << 20) + 1
     with pytest.raises(RuntimeError, match="invalid rollout weight plan"):
         measured(seq, candidate, 1, 2)
+
+
+def test_full_retention_varies_only_the_positive_limit_and_rejects_no_change():
+    source = job()
+    source["train"].update(strategy="fsdp", prefix_sharing=True, retain_rollout_weights=True)
+    with pytest.raises(ValueError, match="positive"):
+        variant(source, "full_retention", True, 4, "off")
+    source["train"]["rollout_weight_budget_mib"] = 256
+    original = deepcopy(source)
+
+    def execute(command, spec):
+        cfg = spec["train"]
+        assert cfg["prefix_sharing"] and cfg["retain_rollout_weights"]
+        limit = cfg["rollout_weight_budget_mib"]
+        count = 5 if limit == 256 else 7
+        rows = events(spec)
+        rows[0].update(
+            strategy="fsdp",
+            retain_rollout_weights=True,
+            retained_weight_bytes=count * (40 << 20),
+            retained_units=count,
+            sharded_units=7,
+            rollout_weight_budget_mib=limit,
+        )
+        return rows
+
+    result = race(source, "full_retention", 1, 2, 2, execute)
+    assert source == original
+    for label, cap in (("hematrain", 0), ("standard", 256)):
+        assert [r["rollout_weight_budget_mib"] for r in result["runs"][label]] == [cap, cap]
+    source["train"]["rollout_weight_budget_mib"] = 512
+    with pytest.raises(RuntimeError, match="did not reduce"):
+        race(source, "full_retention", 1, 2, 2, execute)

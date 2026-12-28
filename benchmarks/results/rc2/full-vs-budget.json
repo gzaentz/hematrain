@@ -1,0 +1,976 @@
+{
+  "id": "183355159767",
+  "environment": {
+    "runtime": "0.1.0rc2",
+    "workload": "5654f74d7c498dc8ea18a606609db6a47f7a8d5af3a3e610bd1ae6a2238d9ed6",
+    "device": "cpu",
+    "backend": "gloo",
+    "accelerator": null,
+    "dtype": "float32",
+    "strategy": "fsdp",
+    "world": 2,
+    "mode": "grpo",
+    "trainable": 460800,
+    "total": 135436608,
+    "global_batch": 4,
+    "gradient_compression": "none"
+  },
+  "switch": "full_retention",
+  "hosts": 1,
+  "micro_batch": 2,
+  "runs": {
+    "hematrain": [
+      {
+        "timer": "synchronized_rank_max",
+        "action_sha256": "e7d59181db25b2c46b0f8e557efd4fdee5e74040828c3014df627f9ebf4c6ad1",
+        "steps": 6,
+        "warmup": 2,
+        "global_batch": 4,
+        "seconds": 36.39491041700239,
+        "samples": 24,
+        "tokens": 198,
+        "samples_per_second": 0.6594328636893159,
+        "tokens_per_second": 5.4403211254368555,
+        "peak_rss_bytes": 1472446464,
+        "peak_cuda_bytes": 0,
+        "final_loss": -0.0017066545551642776,
+        "losses": [
+          -0.036353446543216705,
+          -0.00718433503061533,
+          -0.006035114172846079,
+          -0.005899692885577679,
+          9.719209629110992e-06,
+          -0.0017066545551642776
+        ],
+        "warmup_losses": [
+          -0.02454872615635395,
+          -0.026618458330631256
+        ],
+        "policy_updates": 2,
+        "completions": 96,
+        "rollout_trace": [
+          [
+            32,
+            0.5,
+            0.5
+          ],
+          [
+            32,
+            0.8125,
+            0.5
+          ],
+          [
+            32,
+            0.4375,
+            0.25
+          ],
+          [
+            36,
+            0.9375,
+            0.75
+          ],
+          [
+            34,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            1.0,
+            1.0
+          ],
+          [
+            32,
+            0.875,
+            0.75
+          ]
+        ],
+        "prefix_sharing": true,
+        "retain_rollout_weights": true,
+        "rollout_weight_budget_mib": 0,
+        "retained_weight_bytes": 541746432,
+        "retained_units": 31,
+        "sharded_units": 31,
+        "launch_seconds": 74.99043983400043
+      },
+      {
+        "timer": "synchronized_rank_max",
+        "action_sha256": "e7d59181db25b2c46b0f8e557efd4fdee5e74040828c3014df627f9ebf4c6ad1",
+        "steps": 6,
+        "warmup": 2,
+        "global_batch": 4,
+        "seconds": 93.7189836250036,
+        "samples": 24,
+        "tokens": 198,
+        "samples_per_second": 0.2560847234113299,
+        "tokens_per_second": 2.1126989681434716,
+        "peak_rss_bytes": 1545224192,
+        "peak_cuda_bytes": 0,
+        "final_loss": -0.0017066545551642776,
+        "losses": [
+          -0.036353446543216705,
+          -0.00718433503061533,
+          -0.006035114172846079,
+          -0.005899692885577679,
+          9.719209629110992e-06,
+          -0.0017066545551642776
+        ],
+        "warmup_losses": [
+          -0.02454872615635395,
+          -0.026618458330631256
+        ],
+        "policy_updates": 2,
+        "completions": 96,
+        "rollout_trace": [
+          [
+            32,
+            0.5,
+            0.5
+          ],
+          [
+            32,
+            0.8125,
+            0.5
+          ],
+          [
+            32,
+            0.4375,
+            0.25
+          ],
+          [
+            36,
+            0.9375,
+            0.75
+          ],
+          [
+            34,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            1.0,
+            1.0
+          ],
+          [
+            32,
+            0.875,
+            0.75
+          ]
+        ],
+        "prefix_sharing": true,
+        "retain_rollout_weights": true,
+        "rollout_weight_budget_mib": 0,
+        "retained_weight_bytes": 541746432,
+        "retained_units": 31,
+        "sharded_units": 31,
+        "launch_seconds": 192.33964162498887
+      },
+      {
+        "timer": "synchronized_rank_max",
+        "action_sha256": "e7d59181db25b2c46b0f8e557efd4fdee5e74040828c3014df627f9ebf4c6ad1",
+        "steps": 6,
+        "warmup": 2,
+        "global_batch": 4,
+        "seconds": 61.53800004099321,
+        "samples": 24,
+        "tokens": 198,
+        "samples_per_second": 0.39000292476213927,
+        "tokens_per_second": 3.217524129287649,
+        "peak_rss_bytes": 1495924736,
+        "peak_cuda_bytes": 0,
+        "final_loss": -0.0017066545551642776,
+        "losses": [
+          -0.036353446543216705,
+          -0.00718433503061533,
+          -0.006035114172846079,
+          -0.005899692885577679,
+          9.719209629110992e-06,
+          -0.0017066545551642776
+        ],
+        "warmup_losses": [
+          -0.02454872615635395,
+          -0.026618458330631256
+        ],
+        "policy_updates": 2,
+        "completions": 96,
+        "rollout_trace": [
+          [
+            32,
+            0.5,
+            0.5
+          ],
+          [
+            32,
+            0.8125,
+            0.5
+          ],
+          [
+            32,
+            0.4375,
+            0.25
+          ],
+          [
+            36,
+            0.9375,
+            0.75
+          ],
+          [
+            34,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            1.0,
+            1.0
+          ],
+          [
+            32,
+            0.875,
+            0.75
+          ]
+        ],
+        "prefix_sharing": true,
+        "retain_rollout_weights": true,
+        "rollout_weight_budget_mib": 0,
+        "retained_weight_bytes": 541746432,
+        "retained_units": 31,
+        "sharded_units": 31,
+        "launch_seconds": 160.37458995899942
+      },
+      {
+        "timer": "synchronized_rank_max",
+        "action_sha256": "e7d59181db25b2c46b0f8e557efd4fdee5e74040828c3014df627f9ebf4c6ad1",
+        "steps": 6,
+        "warmup": 2,
+        "global_batch": 4,
+        "seconds": 69.04811354199774,
+        "samples": 24,
+        "tokens": 198,
+        "samples_per_second": 0.34758371762614876,
+        "tokens_per_second": 2.8675656704157273,
+        "peak_rss_bytes": 1260814336,
+        "peak_cuda_bytes": 0,
+        "final_loss": -0.0017066545551642776,
+        "losses": [
+          -0.036353446543216705,
+          -0.00718433503061533,
+          -0.006035114172846079,
+          -0.005899692885577679,
+          9.719209629110992e-06,
+          -0.0017066545551642776
+        ],
+        "warmup_losses": [
+          -0.02454872615635395,
+          -0.026618458330631256
+        ],
+        "policy_updates": 2,
+        "completions": 96,
+        "rollout_trace": [
+          [
+            32,
+            0.5,
+            0.5
+          ],
+          [
+            32,
+            0.8125,
+            0.5
+          ],
+          [
+            32,
+            0.4375,
+            0.25
+          ],
+          [
+            36,
+            0.9375,
+            0.75
+          ],
+          [
+            34,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            1.0,
+            1.0
+          ],
+          [
+            32,
+            0.875,
+            0.75
+          ]
+        ],
+        "prefix_sharing": true,
+        "retain_rollout_weights": true,
+        "rollout_weight_budget_mib": 0,
+        "retained_weight_bytes": 541746432,
+        "retained_units": 31,
+        "sharded_units": 31,
+        "launch_seconds": 143.06497408299765
+      },
+      {
+        "timer": "synchronized_rank_max",
+        "action_sha256": "e7d59181db25b2c46b0f8e557efd4fdee5e74040828c3014df627f9ebf4c6ad1",
+        "steps": 6,
+        "warmup": 2,
+        "global_batch": 4,
+        "seconds": 111.67312625001068,
+        "samples": 24,
+        "tokens": 198,
+        "samples_per_second": 0.21491294106219852,
+        "tokens_per_second": 1.7730317637631379,
+        "peak_rss_bytes": 1491009536,
+        "peak_cuda_bytes": 0,
+        "final_loss": -0.0017066545551642776,
+        "losses": [
+          -0.036353446543216705,
+          -0.00718433503061533,
+          -0.006035114172846079,
+          -0.005899692885577679,
+          9.719209629110992e-06,
+          -0.0017066545551642776
+        ],
+        "warmup_losses": [
+          -0.02454872615635395,
+          -0.026618458330631256
+        ],
+        "policy_updates": 2,
+        "completions": 96,
+        "rollout_trace": [
+          [
+            32,
+            0.5,
+            0.5
+          ],
+          [
+            32,
+            0.8125,
+            0.5
+          ],
+          [
+            32,
+            0.4375,
+            0.25
+          ],
+          [
+            36,
+            0.9375,
+            0.75
+          ],
+          [
+            34,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            1.0,
+            1.0
+          ],
+          [
+            32,
+            0.875,
+            0.75
+          ]
+        ],
+        "prefix_sharing": true,
+        "retain_rollout_weights": true,
+        "rollout_weight_budget_mib": 0,
+        "retained_weight_bytes": 541746432,
+        "retained_units": 31,
+        "sharded_units": 31,
+        "launch_seconds": 208.75186474999646
+      },
+      {
+        "timer": "synchronized_rank_max",
+        "action_sha256": "e7d59181db25b2c46b0f8e557efd4fdee5e74040828c3014df627f9ebf4c6ad1",
+        "steps": 6,
+        "warmup": 2,
+        "global_batch": 4,
+        "seconds": 82.55810824999935,
+        "samples": 24,
+        "tokens": 198,
+        "samples_per_second": 0.29070433551268043,
+        "tokens_per_second": 2.3983107679796136,
+        "peak_rss_bytes": 1473757184,
+        "peak_cuda_bytes": 0,
+        "final_loss": -0.0017066545551642776,
+        "losses": [
+          -0.036353446543216705,
+          -0.00718433503061533,
+          -0.006035114172846079,
+          -0.005899692885577679,
+          9.719209629110992e-06,
+          -0.0017066545551642776
+        ],
+        "warmup_losses": [
+          -0.02454872615635395,
+          -0.026618458330631256
+        ],
+        "policy_updates": 2,
+        "completions": 96,
+        "rollout_trace": [
+          [
+            32,
+            0.5,
+            0.5
+          ],
+          [
+            32,
+            0.8125,
+            0.5
+          ],
+          [
+            32,
+            0.4375,
+            0.25
+          ],
+          [
+            36,
+            0.9375,
+            0.75
+          ],
+          [
+            34,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            1.0,
+            1.0
+          ],
+          [
+            32,
+            0.875,
+            0.75
+          ]
+        ],
+        "prefix_sharing": true,
+        "retain_rollout_weights": true,
+        "rollout_weight_budget_mib": 0,
+        "retained_weight_bytes": 541746432,
+        "retained_units": 31,
+        "sharded_units": 31,
+        "launch_seconds": 153.10392508299265
+      }
+    ],
+    "standard": [
+      {
+        "timer": "synchronized_rank_max",
+        "action_sha256": "e7d59181db25b2c46b0f8e557efd4fdee5e74040828c3014df627f9ebf4c6ad1",
+        "steps": 6,
+        "warmup": 2,
+        "global_batch": 4,
+        "seconds": 130.880134291001,
+        "samples": 24,
+        "tokens": 198,
+        "samples_per_second": 0.18337389497658987,
+        "tokens_per_second": 1.5128346335568665,
+        "peak_rss_bytes": 1120239616,
+        "peak_cuda_bytes": 0,
+        "final_loss": -0.0017066545551642776,
+        "losses": [
+          -0.036353446543216705,
+          -0.00718433503061533,
+          -0.006035114172846079,
+          -0.005899692885577679,
+          9.719209629110992e-06,
+          -0.0017066545551642776
+        ],
+        "warmup_losses": [
+          -0.02454872615635395,
+          -0.026618458330631256
+        ],
+        "policy_updates": 2,
+        "completions": 96,
+        "rollout_trace": [
+          [
+            32,
+            0.5,
+            0.5
+          ],
+          [
+            32,
+            0.8125,
+            0.5
+          ],
+          [
+            32,
+            0.4375,
+            0.25
+          ],
+          [
+            36,
+            0.9375,
+            0.75
+          ],
+          [
+            34,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            1.0,
+            1.0
+          ],
+          [
+            32,
+            0.875,
+            0.75
+          ]
+        ],
+        "prefix_sharing": true,
+        "retain_rollout_weights": true,
+        "rollout_weight_budget_mib": 256,
+        "retained_weight_bytes": 256081152,
+        "retained_units": 11,
+        "sharded_units": 31,
+        "launch_seconds": 220.19881191599416
+      },
+      {
+        "timer": "synchronized_rank_max",
+        "action_sha256": "e7d59181db25b2c46b0f8e557efd4fdee5e74040828c3014df627f9ebf4c6ad1",
+        "steps": 6,
+        "warmup": 2,
+        "global_batch": 4,
+        "seconds": 84.77084483299404,
+        "samples": 24,
+        "tokens": 198,
+        "samples_per_second": 0.2831162063712128,
+        "tokens_per_second": 2.3357087025625054,
+        "peak_rss_bytes": 1138163712,
+        "peak_cuda_bytes": 0,
+        "final_loss": -0.0017066545551642776,
+        "losses": [
+          -0.036353446543216705,
+          -0.00718433503061533,
+          -0.006035114172846079,
+          -0.005899692885577679,
+          9.719209629110992e-06,
+          -0.0017066545551642776
+        ],
+        "warmup_losses": [
+          -0.02454872615635395,
+          -0.026618458330631256
+        ],
+        "policy_updates": 2,
+        "completions": 96,
+        "rollout_trace": [
+          [
+            32,
+            0.5,
+            0.5
+          ],
+          [
+            32,
+            0.8125,
+            0.5
+          ],
+          [
+            32,
+            0.4375,
+            0.25
+          ],
+          [
+            36,
+            0.9375,
+            0.75
+          ],
+          [
+            34,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            1.0,
+            1.0
+          ],
+          [
+            32,
+            0.875,
+            0.75
+          ]
+        ],
+        "prefix_sharing": true,
+        "retain_rollout_weights": true,
+        "rollout_weight_budget_mib": 256,
+        "retained_weight_bytes": 256081152,
+        "retained_units": 11,
+        "sharded_units": 31,
+        "launch_seconds": 182.19005079100316
+      },
+      {
+        "timer": "synchronized_rank_max",
+        "action_sha256": "e7d59181db25b2c46b0f8e557efd4fdee5e74040828c3014df627f9ebf4c6ad1",
+        "steps": 6,
+        "warmup": 2,
+        "global_batch": 4,
+        "seconds": 99.76447387499502,
+        "samples": 24,
+        "tokens": 198,
+        "samples_per_second": 0.24056659718440476,
+        "tokens_per_second": 1.9846744267713394,
+        "peak_rss_bytes": 1153204224,
+        "peak_cuda_bytes": 0,
+        "final_loss": -0.0017066545551642776,
+        "losses": [
+          -0.036353446543216705,
+          -0.00718433503061533,
+          -0.006035114172846079,
+          -0.005899692885577679,
+          9.719209629110992e-06,
+          -0.0017066545551642776
+        ],
+        "warmup_losses": [
+          -0.02454872615635395,
+          -0.026618458330631256
+        ],
+        "policy_updates": 2,
+        "completions": 96,
+        "rollout_trace": [
+          [
+            32,
+            0.5,
+            0.5
+          ],
+          [
+            32,
+            0.8125,
+            0.5
+          ],
+          [
+            32,
+            0.4375,
+            0.25
+          ],
+          [
+            36,
+            0.9375,
+            0.75
+          ],
+          [
+            34,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            1.0,
+            1.0
+          ],
+          [
+            32,
+            0.875,
+            0.75
+          ]
+        ],
+        "prefix_sharing": true,
+        "retain_rollout_weights": true,
+        "rollout_weight_budget_mib": 256,
+        "retained_weight_bytes": 256081152,
+        "retained_units": 11,
+        "sharded_units": 31,
+        "launch_seconds": 212.08458424999844
+      },
+      {
+        "timer": "synchronized_rank_max",
+        "action_sha256": "e7d59181db25b2c46b0f8e557efd4fdee5e74040828c3014df627f9ebf4c6ad1",
+        "steps": 6,
+        "warmup": 2,
+        "global_batch": 4,
+        "seconds": 119.7275601660076,
+        "samples": 24,
+        "tokens": 198,
+        "samples_per_second": 0.20045509961718863,
+        "tokens_per_second": 1.6537545718418063,
+        "peak_rss_bytes": 1275297792,
+        "peak_cuda_bytes": 0,
+        "final_loss": -0.0017066545551642776,
+        "losses": [
+          -0.036353446543216705,
+          -0.00718433503061533,
+          -0.006035114172846079,
+          -0.005899692885577679,
+          9.719209629110992e-06,
+          -0.0017066545551642776
+        ],
+        "warmup_losses": [
+          -0.02454872615635395,
+          -0.026618458330631256
+        ],
+        "policy_updates": 2,
+        "completions": 96,
+        "rollout_trace": [
+          [
+            32,
+            0.5,
+            0.5
+          ],
+          [
+            32,
+            0.8125,
+            0.5
+          ],
+          [
+            32,
+            0.4375,
+            0.25
+          ],
+          [
+            36,
+            0.9375,
+            0.75
+          ],
+          [
+            34,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            1.0,
+            1.0
+          ],
+          [
+            32,
+            0.875,
+            0.75
+          ]
+        ],
+        "prefix_sharing": true,
+        "retain_rollout_weights": true,
+        "rollout_weight_budget_mib": 256,
+        "retained_weight_bytes": 256081152,
+        "retained_units": 11,
+        "sharded_units": 31,
+        "launch_seconds": 220.8643632500025
+      },
+      {
+        "timer": "synchronized_rank_max",
+        "action_sha256": "e7d59181db25b2c46b0f8e557efd4fdee5e74040828c3014df627f9ebf4c6ad1",
+        "steps": 6,
+        "warmup": 2,
+        "global_batch": 4,
+        "seconds": 133.04048958299973,
+        "samples": 24,
+        "tokens": 198,
+        "samples_per_second": 0.1803962092685112,
+        "tokens_per_second": 1.4882687264652172,
+        "peak_rss_bytes": 1267777536,
+        "peak_cuda_bytes": 0,
+        "final_loss": -0.0017066545551642776,
+        "losses": [
+          -0.036353446543216705,
+          -0.00718433503061533,
+          -0.006035114172846079,
+          -0.005899692885577679,
+          9.719209629110992e-06,
+          -0.0017066545551642776
+        ],
+        "warmup_losses": [
+          -0.02454872615635395,
+          -0.026618458330631256
+        ],
+        "policy_updates": 2,
+        "completions": 96,
+        "rollout_trace": [
+          [
+            32,
+            0.5,
+            0.5
+          ],
+          [
+            32,
+            0.8125,
+            0.5
+          ],
+          [
+            32,
+            0.4375,
+            0.25
+          ],
+          [
+            36,
+            0.9375,
+            0.75
+          ],
+          [
+            34,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            1.0,
+            1.0
+          ],
+          [
+            32,
+            0.875,
+            0.75
+          ]
+        ],
+        "prefix_sharing": true,
+        "retain_rollout_weights": true,
+        "rollout_weight_budget_mib": 256,
+        "retained_weight_bytes": 256081152,
+        "retained_units": 11,
+        "sharded_units": 31,
+        "launch_seconds": 241.0706495839986
+      },
+      {
+        "timer": "synchronized_rank_max",
+        "action_sha256": "e7d59181db25b2c46b0f8e557efd4fdee5e74040828c3014df627f9ebf4c6ad1",
+        "steps": 6,
+        "warmup": 2,
+        "global_batch": 4,
+        "seconds": 102.07889079100278,
+        "samples": 24,
+        "tokens": 198,
+        "samples_per_second": 0.23511227261606724,
+        "tokens_per_second": 1.9396762490825548,
+        "peak_rss_bytes": 1130119168,
+        "peak_cuda_bytes": 0,
+        "final_loss": -0.0017066545551642776,
+        "losses": [
+          -0.036353446543216705,
+          -0.00718433503061533,
+          -0.006035114172846079,
+          -0.005899692885577679,
+          9.719209629110992e-06,
+          -0.0017066545551642776
+        ],
+        "warmup_losses": [
+          -0.02454872615635395,
+          -0.026618458330631256
+        ],
+        "policy_updates": 2,
+        "completions": 96,
+        "rollout_trace": [
+          [
+            32,
+            0.5,
+            0.5
+          ],
+          [
+            32,
+            0.8125,
+            0.5
+          ],
+          [
+            32,
+            0.4375,
+            0.25
+          ],
+          [
+            36,
+            0.9375,
+            0.75
+          ],
+          [
+            34,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            0.9375,
+            0.75
+          ],
+          [
+            32,
+            1.0,
+            1.0
+          ],
+          [
+            32,
+            0.875,
+            0.75
+          ]
+        ],
+        "prefix_sharing": true,
+        "retain_rollout_weights": true,
+        "rollout_weight_budget_mib": 256,
+        "retained_weight_bytes": 256081152,
+        "retained_units": 11,
+        "sharded_units": 31,
+        "launch_seconds": 193.28196091699647
+      }
+    ]
+  },
+  "paired": {
+    "ratios": [
+      3.5961109064815426,
+      0.9045215980167519,
+      1.6211848582751704,
+      1.7339729360337217,
+      1.1913384540265524,
+      1.2364490048862473
+    ],
+    "median": 1.4288169315807089,
+    "wins": 5
+  },
+  "launch_ratio": 1.2924279399593983
+}

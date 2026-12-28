@@ -311,6 +311,18 @@ def test_interleaving_excludes_warmup_and_uses_all_timed_steps():
         summarize(entries, 8, 1)
 
 
+def test_crossover_verifies_target_counts_with_variable_response_lengths():
+    from benchmarks.crossover import summarize
+
+    rows = [(65, 0.8, 2.0), (64, 0.7, 3.0), (68, 0.6, 3.25)]
+    checked = summarize(rows, 8, 1, expected=[65, 64, 68])
+    assert checked["tokens"] == 132 and checked["step_seconds"] == [3.0, 3.25]
+    with pytest.raises(ValueError, match="workload"):
+        summarize(rows, 8, 1, expected=[65, 68, 64])
+    with pytest.raises(ValueError, match="workload"):
+        summarize(rows, 8, 1)
+
+
 def test_launcher_timeout_and_clean_exit():
     import os
     import subprocess
