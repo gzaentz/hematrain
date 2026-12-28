@@ -88,7 +88,9 @@ def validate_pair(
             if environment is not None:
                 report["environment"] = environment
                 report["native_worker"] = native["worker"]
-                report["native_boot_digests"] = native.get("boot_digests")
+                report["native_boot_digests"] = native["boot_digests"]
+                report["native_sources"] = native["sources"]
+                report["native_threads"] = native["threads"]
             if check_warmup:
                 report["hematrain_warmup"] = native["warmup_losses"]
                 report[baseline + "_warmup"] = reference["warmup_losses"]

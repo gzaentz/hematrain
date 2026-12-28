@@ -252,7 +252,7 @@ def test_full_loop_controls_are_counterbalanced_and_checked(setup, tmp_path, mon
         assert cfg["output"] not in destinations
         destinations.add(cfg["output"])
         order.append("native")
-        return [dict(event="guest_boot", threads=1)] * 2
+        return [dict(event="guest_boot", threads=1, source=worker)] * 2
 
     def reference(cmd, timeout):
         order.append(name)

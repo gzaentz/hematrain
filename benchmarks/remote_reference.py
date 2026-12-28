@@ -41,8 +41,6 @@ def run(rank, cfg, batch, reference):
     """One fresh reference process per host and trial. Collect both raw reports."""
     import torch
 
-    from hematrain.distributed import gather
-
     def load_agreed(config):
         from hematrain.distributed import agreement, replica_digest
         from hematrain.model import load
@@ -69,12 +67,20 @@ def run(rank, cfg, batch, reference):
         row = run_baseline(cfg, cluster, warmup, zero2=zero, model_loader=load_agreed if zero else None)
     if torch.get_num_threads() != 1:
         raise RuntimeError("reference thread count changed")
+    return {"ranks": gather_rows(row)}
+
+
+def gather_rows(row):
+    import torch
+
+    from hematrain.distributed import gather
+
     # Use bounded JSON for inter-host metadata, never object collectives.
     raw = json.dumps(row, allow_nan=False).encode()
     if len(raw) > 16384:
         raise ValueError("oversize rank report")
     frame = torch.tensor(list(raw.ljust(16384)), dtype=torch.uint8)
-    return {"ranks": [decode(bytes(t.tolist()).decode()) for t in gather(frame)]}
+    return [decode(bytes(t.tolist()).decode()) for t in gather(frame)]
 
 
 def native_job(source, model, batch, suffix):
@@ -158,6 +164,10 @@ def launch(args, plan, digests):
                     threads = [e.get("threads") for e in events if e["event"] == "guest_boot"]
                     if threads != [1, 1]:
                         raise ValueError("expected one CPU thread per guest for both arms")
+                    hashes = [e.get("source") for e in events if e["event"] == "guest_boot"]
+                    if hashes != [digests[0]] * 2:
+                        raise ValueError("native worker sources differ from the controller")
+                    native["sources"] = hashes
                     native["threads"] = threads
                     native["worker"] = worker
                     runs[arm].append(native)

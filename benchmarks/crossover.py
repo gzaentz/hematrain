@@ -13,7 +13,6 @@ import json
 import math
 import os
 import platform
-import sys
 import tempfile
 import time
 from dataclasses import replace
@@ -494,11 +493,7 @@ def main():
         if args.plan:
             worker(args.rank, root, args)
             if args.supervised:
-                raw = json.dumps(
-                    json.loads((root / "output.json").read_bytes()), sort_keys=True
-                ).encode()
-                msg = raw if not args.rank else hashlib.sha256(raw).hexdigest().encode()
-                sys.stdout.buffer.write(b"\n" + peer_launch.FRAME + msg + b"\n")
+                peer_launch.publish(json.loads((root / "output.json").read_bytes()), args.rank)
                 return
             if args.rank:
                 return

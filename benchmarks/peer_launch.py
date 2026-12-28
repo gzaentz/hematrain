@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import shlex
 import subprocess
+import sys
 import tempfile
 import time
 from contextlib import ExitStack
@@ -17,7 +19,7 @@ from hematrain.fleet import _stop_all, node_command
 FRAME = b"HEMATRAIN_PAIR_V1 "
 
 
-def sources():
+def sources(extra=()):
     """Bind the comparisons to the controller's benchmark code and worker package."""
     from hematrain import __file__ as worker
 
@@ -35,6 +37,7 @@ def sources():
         "remote_reference",
         "torch_baseline",
         "trl_baseline",
+        *extra,
     )
     sha = hashlib.sha256()
     for name in files:
@@ -71,10 +74,31 @@ def placement(args):
 
 def commands(args, plan, digests):
     """Keep the same SSH policy and interpreter selection as the fleet supervisor."""
-    nodes = plan["nodes"]
     network = os.getenv("NCCL_NET", "Socket") if args.device == "cuda" else None
     if network not in (None, "Socket", "IB"):
         raise ValueError("use NCCL_NET=Socket or NCCL_NET=IB for managed CUDA trials")
+    program = [
+        "benchmarks.crossover",
+        "--model",
+        str(args.model),
+        "--banking77",
+        str(args.banking77),
+        "--device",
+        args.device,
+        "--dtype",
+        args.dtype,
+        "--batch",
+        str(args.batch),
+        "--reference",
+        args.reference,
+        "--repeats",
+        str(args.repeats),
+    ]
+    return ssh_commands(args, plan, digests, program, network=network)
+
+
+def ssh_commands(args, plan, digests, program, *, network=None):
+    nodes = plan["nodes"]
     result = []
     for i, node in enumerate(nodes):
         cmd = node_command(node["host"])
@@ -89,21 +113,7 @@ def commands(args, plan, digests):
             cmd[-4],
             "-u",
             "-m",
-            "benchmarks.crossover",
-            "--model",
-            str(args.model),
-            "--banking77",
-            str(args.banking77),
-            "--device",
-            args.device,
-            "--dtype",
-            args.dtype,
-            "--batch",
-            str(args.batch),
-            "--reference",
-            args.reference,
-            "--repeats",
-            str(args.repeats),
+            *program,
             "--peers",
             *(n["address"] for n in nodes),
             "--port",
@@ -118,6 +128,12 @@ def commands(args, plan, digests):
         shell = "cd " + shlex.quote(str(args.checkout)) + " && exec " + shlex.join(remote)
         result.append([*cmd[:-4], shell])
     return result
+
+
+def publish(result, rank):
+    raw = json.dumps(result, sort_keys=True, allow_nan=False).encode()
+    msg = raw if not rank else hashlib.sha256(raw).hexdigest().encode()
+    sys.stdout.buffer.write(b"\n" + FRAME + msg + b"\n")
 
 
 def receipt(stream):
