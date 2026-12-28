@@ -1,0 +1,122 @@
+{
+  "note": "Memory diagnostic, no speed measurement. One fresh Linux ARM64 CPU worker per arm, 4608 MiB container limit. RSS and its running high-water mark sampled after each update from /proc/<worker>/status and truncated to MiB. Action hash covers six steps after two warmups. Step nine saves the adapter.",
+  "model": "HuggingFaceTB/SmolLM2-135M-Instruct",
+  "global_batch": 2,
+  "micro_batch": 2,
+  "generations": 4,
+  "policy_updates": 2,
+  "max_new_tokens": 4,
+  "initial_adapter_sha256": "962466f6adde51532e66ed3c0ebe5263c2dbe32cab4295d69d566cae1346c780",
+  "input_sha256": "4bffd5adf45d94e7748bb54ea2e42ec5ced9677ce9d35a6858e8d32b7138740c",
+  "prefix_sharing": false,
+  "original_sha256": "c870d7b589d4aee3ae4ec54f6ea53da4a21a375a966918b1a8321179e81382ec",
+  "worker_sha256": "41eb1b8a8633921045a46e30e584f92660c5a33c1b7722f46d272061d1072760",
+  "original": {
+    "losses": [
+      -0.06787589192390442,
+      4.8279762410174953e-08,
+      -0.0286015123128891,
+      -0.0247567817568779,
+      -0.006303220987319946,
+      -0.03453582525253296,
+      -0.016412213444709778,
+      8.46386001285282e-08,
+      -0.012293517589569092
+    ],
+    "action_sha256": "363d0453f261f877da9d0345171ee1ecd66ee8c8ab5f7f5f04bce3b8a9868cb0",
+    "peak_mib": [
+      3154,
+      3154,
+      3154,
+      3154,
+      3154,
+      3269,
+      3269,
+      3269,
+      3269
+    ],
+    "post_step_mib": [
+      976,
+      977,
+      978,
+      977,
+      976,
+      982,
+      975,
+      981,
+      984
+    ]
+  },
+  "original_with_MALLOC_MMAP_THRESHOLD_131072": {
+    "losses": [
+      -0.06787589192390442,
+      4.8279762410174953e-08,
+      -0.0286015123128891,
+      -0.0247567817568779,
+      -0.006303220987319946,
+      -0.03453582525253296,
+      -0.016412213444709778,
+      8.46386001285282e-08,
+      -0.012293517589569092
+    ],
+    "action_sha256": "363d0453f261f877da9d0345171ee1ecd66ee8c8ab5f7f5f04bce3b8a9868cb0",
+    "peak_mib": [
+      3159,
+      3159,
+      3159,
+      3159,
+      3159,
+      3277,
+      3277,
+      3277,
+      3277
+    ],
+    "post_step_mib": [
+      978,
+      980,
+      977,
+      977,
+      977,
+      975,
+      980,
+      978,
+      982
+    ]
+  },
+  "contiguous": {
+    "losses": [
+      -0.0678752213716507,
+      4.8279762410174953e-08,
+      -0.028602398931980133,
+      -0.024755850434303284,
+      -0.006304636597633362,
+      -0.03453715145587921,
+      -0.01641155779361725,
+      8.46386001285282e-08,
+      -0.012288331985473633
+    ],
+    "action_sha256": "363d0453f261f877da9d0345171ee1ecd66ee8c8ab5f7f5f04bce3b8a9868cb0",
+    "peak_mib": [
+      1542,
+      1542,
+      1542,
+      1542,
+      1542,
+      1652,
+      1652,
+      1652,
+      1652
+    ],
+    "post_step_mib": [
+      1019,
+      991,
+      1008,
+      1002,
+      1001,
+      997,
+      1019,
+      1017,
+      1000
+    ]
+  }
+}

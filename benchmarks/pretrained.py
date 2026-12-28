@@ -162,7 +162,10 @@ def grade(model, tokenizer, rows, *, check_generation, batch_size):
             # The scalar oracle retains the original full vocabulary head.
             options = {}
             if batch_size > 1:
-                options = dict(logits_to_keep=2, position_ids=(mask.cumsum(-1) - 1).clamp_min_(0))
+                # Keep the two teacher-forced states contiguous before the
+                # CPU vocabulary projection. No trainer code is involved.
+                keep = torch.tensor([-2, -1]) if sys.platform == "linux" else 2
+                options = dict(logits_to_keep=keep, position_ids=(mask.cumsum(-1) - 1).clamp_min_(0))
             logits = model(input_ids=ids, attention_mask=mask, use_cache=False, **options).logits[:, -2:]
             labels = torch.stack((ids[:, -1], torch.full_like(ids[:, -1], eos)), dim=-1)
             flags = logits.argmax(-1).eq(labels)

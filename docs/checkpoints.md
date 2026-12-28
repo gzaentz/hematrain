@@ -11,6 +11,8 @@ without these guarantees are unsupported.
 
 ## Trainer behavior
 
+For exact replay, keep the identical worker wheel, hardware, library builds and layout. Compare the wheel SHA-256 on every host. The run fingerprint checks the runtime version, so it cannot distinguish two local builds from different commits using the same version. In particular, do not mix earlier development wheels with the packaged RC2 Linux worker. A change to CPU projection layout can change floating-point rounding.
+
 HemaTrain fingerprints the model, tokenizer snapshot, initial adapter, dataset,
 training settings, runtime versions and global batch. The active world size is
 deliberately excluded. Its global cursor stores the epoch and consumed position.

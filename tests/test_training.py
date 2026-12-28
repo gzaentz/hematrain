@@ -1,5 +1,6 @@
 import os
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 import torch
@@ -110,6 +111,33 @@ def test_target_only_vocab_projection_matches_full_gradients(activation_checkpoi
     torch.testing.assert_close(actual, expected)
     for p, grad in zip((p for p in model.parameters() if p.requires_grad), grads, strict=True):
         torch.testing.assert_close(p.grad, grad, rtol=1e-5, atol=1e-6)
+
+
+@pytest.mark.parametrize("rows,keep", [(1, 2), (3, 0), (3, 1), (3, 3), (3, 5), (3, 8)])
+def test_linux_cpu_policy_suffix_avoids_strided_projection(monkeypatch, rows, keep):
+    monkeypatch.setattr("hematrain.training.sys", SimpleNamespace(platform="linux"))
+    model, _ = load(Train("data", "out", 1, mode="grpo", targets=["q_proj", "v_proj", "lm_head"]))
+    model.eval()
+    ids = torch.tensor([[0, 0, 1, 7, 2], [1, 4, 9, 8, 2], [0, 1, 3, 4, 2]])[:rows]
+    mask = ids.ne(0).long()
+    parameters = [p for p in model.parameters() if p.requires_grad]
+    expected = _policy(model, ids, mask).logits[:, -keep:]
+    reference = torch.autograd.grad(expected.square().mean(), parameters)
+    seen = []
+
+    def capture(_, args):
+        seen.append((args[0].shape[:2], args[0].is_contiguous()))
+
+    handle = model.get_output_embeddings().register_forward_pre_hook(capture)
+    actual = _policy(model, ids, mask, keep=keep).logits
+    handle.remove()
+    torch.testing.assert_close(actual, expected)
+    gradients = torch.autograd.grad(actual.square().mean(), parameters)
+    for a, b in zip(gradients, reference, strict=True):
+        torch.testing.assert_close(a, b, rtol=1e-5, atol=1e-6)
+    assert [shape for shape, _ in seen] == [expected.shape[:2]]
+    if 1 < keep < ids.size(1):
+        assert seen[0][1]
 
 
 def test_prefill_once_per_prompt_and_causal_suffix():

@@ -1,6 +1,7 @@
 """The independent evaluator must keep order and never show the label to generate()."""
 
 import math
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -10,7 +11,9 @@ from benchmarks.pretrained import grade
 from hematrain.model import tiny
 
 
-def test_stock_transformers_batching_matches_scalar_with_unequal_lengths():
+@pytest.mark.parametrize("platform", ["linux", "darwin"])
+def test_stock_transformers_batching_matches_scalar_with_unequal_lengths(monkeypatch, platform):
+    monkeypatch.setattr("benchmarks.pretrained.sys", SimpleNamespace(platform=platform))
     torch.manual_seed(41)
     model, tokenizer = tiny()
     model.eval()
@@ -38,7 +41,11 @@ def test_order_masking_eos_and_independent_generation_check():
             return torch.tensor([answers[t] for t in text])
 
         def __call__(self, *, input_ids, attention_mask, position_ids, logits_to_keep, use_cache):
-            assert logits_to_keep == 2 and not use_cache
+            if sys.platform == "linux":
+                assert logits_to_keep.tolist() == [-2, -1]
+            else:
+                assert logits_to_keep == 2
+            assert not use_cache
             assert torch.equal(position_ids, (attention_mask.cumsum(-1) - 1).clamp_min(0))
             chosen = self.expected(input_ids[:, :-1], attention_mask[:, :-1])
             logits = torch.zeros((len(input_ids), 2, len(tokenizer)))

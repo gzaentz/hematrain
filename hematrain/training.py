@@ -144,7 +144,19 @@ def _policy(model, ids, mask, *, cache=None, decode=False, keep=0):
     if cache is not None:
         ids = ids[:, -1:]
         positions = positions[:, -1:]
-    options = {"logits_to_keep": keep} if _selective(model) else {}
+    options = {}
+    if _selective(model):
+        # A strided multi-row suffix can dispatch a batched matmul that
+        # expands the vocabulary head on Linux CPU. Gather the small hidden
+        # slice instead. Keep the scalar decode and full-sequence fast paths.
+        if (
+            sys.platform == "linux"
+            and ids.device.type == "cpu"
+            and ids.size(0) > 1
+            and 1 < keep < ids.size(1)
+        ):
+            keep = torch.arange(ids.size(1) - keep, ids.size(1), device=ids.device)
+        options["logits_to_keep"] = keep
     return model(
         input_ids=ids,
         attention_mask=mask,
