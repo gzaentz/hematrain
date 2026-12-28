@@ -356,12 +356,15 @@ def run(rank, folder, model_path, adapter, steps, repeats, output):
 
 
 def rejected(records, rank, reason):
-    return dict(
+    diagnostic = dict(
         accepted=False,
         rank=rank,
         reason=reason,
         records=[{k: v for k, v in row.items() if k != "seconds"} for row in records],
     )
+    # Keep nonfinite failures readable in strict JSON. Only rejected traces
+    # may replace a failed numeric value with its literal name.
+    return json.loads(json.dumps(diagnostic), parse_constant=str)
 
 
 def summarize(records):

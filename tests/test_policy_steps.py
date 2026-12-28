@@ -1,3 +1,5 @@
+import json
+
 from benchmarks.policy_steps import ARMS, order
 
 
@@ -57,3 +59,4 @@ def test_either_rank_can_reject_and_all_elapsed_times_are_withheld():
         assert not evidence["accepted"]
         assert all(set(row) == {"ranks"} for row in evidence["records"])
         assert evidence["rank"] == 1 and evidence["reason"] == reason
+        assert json.loads(json.dumps(evidence, allow_nan=False)) == evidence

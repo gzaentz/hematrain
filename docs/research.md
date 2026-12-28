@@ -91,6 +91,10 @@ Checked 27 December 2026. [Prime-RL](https://github.com/PrimeIntellect-ai/prime-
 
 HemaTrain generates each group under one policy version on the learner itself. It reuses sampled log probabilities during the configured policy updates, then drops the rollout. There is no queue to restore across a failure. This leaves an opportunity cost when separate inference resources sit idle. A fair comparison with an asynchronous trainer should count all those resources, samples discarded for age and time to the same held-out target.
 
+### Comparing GRPO learners
+
+Checked 28 December 2026 against the [TRL GRPO guide](https://huggingface.co/docs/trl/en/grpo_trainer#trl.GRPOConfig) and installed TRL 1.20.0. The default DAPO reduction weights the active tokens in a batch together. HemaTrain gives each completion equal weight. The default TRL KL correction can also change the gradient. To isolate the implementation we need explicit `loss_type="grpo"`, token-level ratios, `use_bias_correction_kl=False` and the same old log probabilities, temperature, masks and advantages. The [Dr. GRPO analysis](https://arxiv.org/abs/2503.20783) describes biases due to per-sequence normalization and scaling rewards by group variance. Matching that objective does not establish it as the best choice for a new task.
+
 ### What a speed claim has to cover
 
 Checked 27 December 2026. The [MLPerf Training v6.1 post-training overview](https://mlcommons.org/2026/09/mlperf-training-llm-post-training/) and [reference implementation](https://github.com/mlcommons/training/tree/master/llm_post_training) evaluate a large model on software tasks. The reference targets held-out pass@4, separates generation from training and sends updated weights to the generation pool after each training step. Its time includes work a short single-turn classifier never does. The [MLCommons LoRA article](https://mlcommons.org/2024/06/lora-fine-tuning-mlperf-training-v4-0/) also describes a specific model, dataset and quality requirement. None of these external results belong in the same speed table as HemaTrain.
