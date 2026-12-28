@@ -438,6 +438,9 @@ def prefix_study(job, peers, launch, repeats, splits, write):
     """Isolate prefix sharing with two real SSH peers and the public fixture."""
     from .fleet import race
 
+    def log_pair(row):
+        print("Validated pair", json.dumps(row, allow_nan=False), flush=True)
+
     if len(set(peers)) != 2 or repeats < 2 or repeats % 2:
         raise ValueError("expected two training peers and balanced pairs")
     settings = _spec(job, peers, "ddp", "initial", pretrained=True)
@@ -445,7 +448,7 @@ def prefix_study(job, peers, launch, repeats, splits, write):
     train.update(steps=144, checkpoint_every=16)
     results = public_inputs(splits, write)
     results.update(initial_sft_steps=144, initial_sft_seed=train["seed"])
-    results["sft"] = race(settings, "prefix_sharing", 8, 40, repeats, launch)
+    results["sft"] = race(settings, "prefix_sharing", 8, 40, repeats, launch, on_pair=log_pair)
     # Warm-start both GRPO arms from one fixed adapter trained in the same lab.
     events = launch("run", settings)
     saved = events[-1]
@@ -458,7 +461,7 @@ def prefix_study(job, peers, launch, repeats, splits, write):
     ):
         raise RuntimeError("invalid GRPO starting adapter")
     policy_config(train, saved["adapter"], "/shared/compare-policy")
-    results["grpo"] = race(settings, "prefix_sharing", 2, 6, repeats, launch)
+    results["grpo"] = race(settings, "prefix_sharing", 2, 6, repeats, launch, on_pair=log_pair)
     return results
 
 

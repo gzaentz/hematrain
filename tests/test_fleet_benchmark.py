@@ -81,7 +81,13 @@ def test_alternation_validation_and_isolated_paths(monkeypatch):
         calls.append((command, spec))
         return events(spec)
 
-    result = race(source, "prefix_sharing", 1, 2, 2, execute)
+    seen = []
+    result = race(source, "prefix_sharing", 1, 2, 2, execute, on_pair=seen.append)
+    assert [row["trial"] for row in seen] == [1, 2]
+    for i, row in enumerate(seen):
+        assert row["id"] == result["id"]
+        assert row["environment"] == result["environment"]
+        assert row["runs"] == {arm: records[i] for arm, records in result["runs"].items()}
     assert result["paired"] == {"ratios": [2, 2], "median": 2, "wins": 2}
     assert result["launch_ratio"] == (14 / 10 + 30 / 20) / 2
     assert result["runs"]["hematrain"][0]["seconds"] == 2.5
@@ -129,8 +135,10 @@ def test_reject_unmatched_trials(area, key, bad):
             rows[area][key] = bad
         return rows
 
+    seen = []
     with pytest.raises(RuntimeError):
-        race(job(), "prefix_sharing", 1, 2, 2, execute)
+        race(job(), "prefix_sharing", 1, 2, 2, execute, on_pair=seen.append)
+    assert not seen
 
 
 def test_gpu_report_requires_real_cuda_peak_and_correct_backend():

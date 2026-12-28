@@ -100,7 +100,7 @@ def launch_ratios(data):
     ]
 
 
-def race(source, switch, warmup, steps, repeats, execute, *, diagnostic=None):
+def race(source, switch, warmup, steps, repeats, execute, *, diagnostic=None, on_pair=None):
     if min(warmup, steps, repeats) < 1 or repeats % 2:
         raise ValueError("use positive windows and an even number of pairs to balance launch order")
     identifier = uuid.uuid4().hex[:12]
@@ -142,6 +142,16 @@ def race(source, switch, warmup, steps, repeats, execute, *, diagnostic=None):
         validate_pair(
             data["hematrain"][-1], data["standard"][-1], trial + 1, diagnostic, baseline="standard"
         )
+        if on_pair is not None:
+            on_pair(
+                dict(
+                    trial=trial + 1,
+                    id=identifier,
+                    switch=switch,
+                    environment=signature,
+                    runs={arm: records[-1] for arm, records in data.items()},
+                )
+            )
         print(f"Verified pair {trial + 1} of {repeats}", flush=True)
     result = {
         "id": identifier,

@@ -151,7 +151,8 @@ def test_prefix_comparison_isolates_variable_and_public_inputs(monkeypatch):
     runs = []
     files = {}
 
-    def race(job, switch, warmup, steps, repeats, execute):
+    def race(job, switch, warmup, steps, repeats, execute, *, on_pair):
+        assert callable(on_pair)
         assert switch == "prefix_sharing" and repeats == 6
         runs.append((copy.deepcopy(job), warmup, steps))
         return {"timed": job["train"]["mode"]}
