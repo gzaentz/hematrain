@@ -59,7 +59,7 @@ def test_pulse_writes_only_to_supplied_descriptor(monkeypatch):
         (137, 35),
         (143, 35),
         (-9, 35),
-        (1, 35),
+        (1, 2),
         (126, 2),
         (127, 2),
     ],
@@ -177,10 +177,36 @@ elif mode == "hang":
     remote = "import sys,time; sys.stdin.buffer.readline(); time.sleep(30)"
 elif mode == "success":
     remote = "import sys,os; sys.stdin.buffer.readline(); os.write(2," + repr(fleet._PROGRESS) + ")"
+    if len(sys.argv) > 2:
+        remote += "; sys.exit(1)"
 fleet.node_command = lambda host: [sys.executable, "-c", remote]
 payload = {"mode": "run", "job": {}, "plan": {"nodes": [{"host": "gpu"}]}}
+if mode == "missing":
+    # Isolated Python with no site packages, just like an unprovisioned host.
+    fleet.node_command = lambda _: [sys.executable, "-I", "-S", "-m", "hematrain.fleet", "node"]
+    payload["job"] = {"data": "x" * int(sys.argv[2])}
 sys.exit(fleet._supervise(payload, node=False))
 """
+
+
+@pytest.mark.parametrize("size", [0, 512 * 1024])
+def test_missing_remote_package_stops_even_if_launch_pipe_breaks(size):
+    result = subprocess.run(
+        [sys.executable, "-c", ROOT_SCRIPT, "missing", str(size)],
+        capture_output=True,
+        timeout=30,
+    )
+    assert result.returncode == 2, result.stderr
+    assert b"No module named 'hematrain'" in result.stderr
+
+
+def test_started_node_control_loss_still_evicts_slot():
+    result = subprocess.run(
+        [sys.executable, "-c", ROOT_SCRIPT, "success", "disconnect"],
+        capture_output=True,
+        timeout=30,
+    )
+    assert result.returncode == fleet.TRANSPORT, result.stderr
 
 
 def test_remote_supervisor_signal_evicts_slot():

@@ -9,6 +9,7 @@ Private performance candidate. The new training options default to off.
 - Overlap SFT reductions with independent computation. Reduce redundant gradient copies and rank-local DDP checkpoint work.
 - Add experimental 8-bit and 12-bit gradient exchange for two target ranks. Quantization blocks respect parameter boundaries across restarts. Evaluate accuracy before adopting either codec.
 - Compare sharing or weight retention on a provisioned fleet with synchronized timers and GRPO action checks. Measure scaling from minimum to target hosts with fixed global batch and full-launch timers. Include direct PyTorch, DeepSpeed, TRL and prior release comparisons, alternating-step controls and long-prompt gradient checks. The two-peer PyTorch comparison accepts an experimental CUDA backend.
+- Stop on a missing remote Python package during startup. A lost control channel after startup still triggers recovery.
 - Recheck file identity and content when metadata changes on an open shard. Reject replacements and edits.
 
 The worker fingerprint changed. For an existing run use RC1 to recover and export, then point a new RC2 job at the verified adapter. [Upgrade notes](docs/checkpoints.md) cover the optimizer and cursor reset.

@@ -37,11 +37,23 @@ The source lock targets public PyPI. For specialized CUDA or CPU wheel indexes u
 ## Prepare the hosts
 
 1. Use a controller outside the worker failure domain. Provision a trusted private IPv4 fabric with peer access for Gloo or NCCL, including their dynamic ports. Restrict ingress to the job participants. [Security requirements](../SECURITY.md) apply to workers and shared storage.
-2. Install the same wheel and dependencies on each host, including spares. A dedicated account and `/opt/hematrain/bin/python` work well. On each host put the matching native executable on the **noninteractive SSH PATH** as `hematrain` for the Blood indexer. A remote worker without it uses the Python indexer. Check the `ready.indexer` field on rank zero. Each host needs the configured number of visible GPUs or CPU slots. GPU numbering starts at local rank zero.
-3. Configure trusted SSH aliases and verify host keys out of band. Check each host with `ssh -oBatchMode=yes -oStrictHostKeyChecking=yes trainer@gpu-a /opt/hematrain/bin/python -m pip check`. Put nonstandard ports and jump hosts in the controller's SSH configuration. The launcher disables agent forwarding and forwarding requests. It does not copy credentials or synchronize environments.
+2. Install the same wheel and dependencies on each host, including spares. A dedicated account and `/opt/hematrain/bin/python` work well. On each host put the matching native executable on the **noninteractive SSH PATH** as `hematrain` for the Blood indexer. A remote worker without it uses the Python indexer. The `ready.indexer` field describes rank zero only. Each host needs the configured number of visible GPUs or CPU slots. GPU numbering starts at local rank zero.
+3. Configure trusted SSH aliases and verify host keys out of band. Check every active and spare host with the noninteractive commands below. Put nonstandard ports and jump hosts in the controller's SSH configuration. The launcher disables agent forwarding and forwarding requests. It does not copy credentials or synchronize environments.
 4. Stage an immutable, unquantized, local Hugging Face causal-LM snapshot, including tokenizer files and model safetensors, on every active and spare host. Make identical JSONL shards available at the same absolute paths. Local disks or read-only mounts work. Training never fetches models or executes custom Hub model code. Each rank fingerprints the snapshot and dataset at startup. Use a dedicated snapshot directory to avoid hashing unrelated files.
 5. Provide an empty or previously managed **shared** output directory. It must support cross-host advisory locks, atomic directory rename, file and directory fsync, and either no-replace rename or exclusive symbolic-link creation. Use the same training UID or equivalent permissions. Keep the output root and its marker writable only by that owner. Use mode `0700` for an existing output directory. The owner marker and artifacts are private. A local path with the same name on several machines is insufficient. The workers test lock visibility, lease identity and publication primitives. Confirm actual power-loss durability with your storage provider.
 6. Edit [cluster.json](../examples/cluster.json). In the **controller shell**, export `HEMATRAIN_REMOTE_PYTHON` with the absolute interpreter path shared by all remote workers. In the same shell, set `HEMATRAIN_PYTHON` to the controller interpreter or activate its environment. The remote executable named `hematrain` on each worker's PATH provides native indexing. Keep job files free of secrets. The JSON is visible to local process inspection.
+
+Substitute each SSH alias and the worker interpreter. Check that every host reports the same release. The import check catches a missing worker package even in an otherwise consistent Python environment.
+
+```sh
+for host in trainer@gpu-a trainer@gpu-b trainer@gpu-spare; do
+  ssh -T -oBatchMode=yes -oStrictHostKeyChecking=yes -oForwardAgent=no "$host" \
+    'set -e
+     if command -v hematrain; then hematrain --version; else echo "Python indexer"; fi
+     /opt/hematrain/bin/python -c "import hematrain.fleet, torch, peft; print(hematrain.__version__, torch.__version__, peft.__version__)"
+     /opt/hematrain/bin/python -m pip check' || exit 1
+done
+```
 
 ### First run
 
@@ -107,7 +119,7 @@ The two-rank integer hooks send a packed byte tensor per worker with a floating-
 
 ## Failure and recovery
 
-- A signaled worker, busy rendezvous port or retryable collective failure triggers a group restart. A rank watchdog timeout restarts the group. A second consecutive timeout on the same remote host removes it if another legal placement exists. Timeouts are suspicions and can implicate a peer waiting on a collective. A failed SSH transport removes the corresponding active host. The controller retries with fresh ports and backoff of 1, 2, 4, then 8 seconds. A permanently bad job stops. Exhausting retries or legal placements leaves the latest committed state on disk.
+- A signaled worker, busy rendezvous port or retryable collective failure triggers a group restart. A rank watchdog timeout restarts the group. A second consecutive timeout on the same remote host removes it if another legal placement exists. Timeouts are suspicions and can implicate a peer waiting on a collective. A failed SSH transport removes the corresponding active host. The controller retries with fresh ports and backoff of 1, 2, 4, then 8 seconds. A remote Python exit of 1 before any progress, or a missing interpreter, stops the job so a setup error cannot silently reduce the fleet. Exhausting retries or legal placements leaves the latest committed state on disk.
 - If the controller stops, relaunch with the same output. Workers monitor the control pipe. A retry must acquire the exclusive lease. Investigate a live lock holder instead of deleting the marker. Workers never take over an active writer's output. Automatic retries allow a previous lock to expire for up to 80% of `timeout_seconds`, capped at 180 seconds. Allow for your network filesystem's lease time.
 - Read `durable_step` in the metrics log. Steps can appear twice after replay. A `done` event includes the immutable adapter path. On an already completed job the launcher verifies that export and reports `resumed=true`. The export contains only the adapter. On some network mounts the exported path is a relative link. Copy the resolved directory contents when moving it. Keep the matching base and tokenizer.
 - To change training settings, start a new output and supply the old exported adapter. A warm start uses a new optimizer and cursor. An in-place resume retains the previous optimizer and cursor. Operational settings such as the number of old checkpoints to keep, prefetch and the final step can change. Both rollout weight settings are part of the checkpoint identity.

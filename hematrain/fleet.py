@@ -142,7 +142,7 @@ def _stderr(data: bytes) -> None:
         view = view[sent:]
 
 
-def _node_failure(status: int, index: int, host: str) -> int:
+def _node_failure(status: int, index: int, host: str, *, started: bool = False) -> int:
     if status == 2:
         return 2  # Explicit permanent configuration or training error.
     if status == RETRY:
@@ -154,8 +154,9 @@ def _node_failure(status: int, index: int, host: str) -> int:
         # planner distinguish a recurring host timeout from a lost transport.
         return WATCHDOG + index
     # SSH reports transport failures as 255 and remote signal deaths as
-    # 128 + signal. Missing executables (126/127) need operator repair.
-    if status in (126, 127):
+    # 128 + signal. Python exits 1 if it cannot import the node runtime.
+    # After a progress frame, 1 can instead mean the control pipe closed.
+    if status in (126, 127) or (status == 1 and not started):
         return 2
     return TRANSPORT + index
 
@@ -216,7 +217,20 @@ def _supervise(payload: dict, *, node: bool) -> int:
                 children[index] = child
                 seen[index] = time.monotonic()
                 if not _send(child, message, cfg.timeout_seconds, control=node):
-                    return RETRY if node else _node_failure(255, index, plan["nodes"][index]["host"])
+                    if node:
+                        return RETRY
+                    # A missing runtime can close stdin before a long frame
+                    # fits. Preserve its exit status even on a broken pipe.
+                    try:
+                        status = child.wait(timeout=1)
+                    except subprocess.TimeoutExpired:
+                        status = 255
+                    # The nonblocking pipe may already contain the setup error.
+                    diagnostic = child.stderr.read(65536)
+                    if diagnostic:
+                        _stderr(diagnostic)
+                    print(f"node {index} failed during launch (status {status})", file=sys.stderr)
+                    return _node_failure(status or 255, index, plan["nodes"][index]["host"])
 
             while children:
                 if os.getppid() != parent:
@@ -260,9 +274,9 @@ def _supervise(payload: dict, *, node: bool) -> int:
                 for index, child in list(children.items()):
                     status = child.poll()
                     if status is not None:
-                        # Drain the progress channel before accepting success.
+                        # Drain before judging success or an ambiguous Python exit.
                         # A short-lived child may exit before its last frame is read.
-                        if status == 0 and index in channels:
+                        if (status == 0 or (not node and status == 1)) and index in channels:
                             if time.monotonic() - seen[index] <= cfg.timeout_seconds + 5:
                                 continue
                             return (
@@ -286,7 +300,9 @@ def _supervise(payload: dict, *, node: bool) -> int:
                         print(f"{'worker' if node else 'node'} {index} exited {status}", file=sys.stderr)
                         if node:
                             return 2 if status == 2 else RETRY
-                        return _node_failure(status, index, plan["nodes"][index]["host"])
+                        return _node_failure(
+                            status, index, plan["nodes"][index]["host"], started=index in reported
+                        )
                     # Allow the node supervisor time to cancel its workers
                     # before the controller declares that node unreachable.
                     limit = cfg.timeout_seconds + (0 if node else 5)
