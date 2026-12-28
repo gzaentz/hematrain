@@ -19,6 +19,7 @@ HASHES = {
 }
 CLASSES = ("card_arrival", "card_linking", "exchange_rate", "card_payment_wrong_exchange_rate")
 SIZES = (192, 32, 160)
+SFT_SHA256 = "047af85cb2614eccf4f938156e06d4928b916de2c69ace4c54ee8e0fcc167234"
 
 
 def _partition(training, testing):

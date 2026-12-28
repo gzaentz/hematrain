@@ -61,22 +61,23 @@ For each layout, count one probe and twelve training starts on the first guest. 
 
 ### Isolate the PyTorch update on separate kernels
 
-From a copy of the same benchmark source and public data on each guest, run the following **simultaneously**. Set `RANK` to 0 on the first guest and 1 on the second. Both processes use Gloo over private IPv4 addresses. Only rank zero writes the report, to a new path. Do not expose rendezvous or Gloo ports to untrusted hosts.
+Stage the same `benchmarks` Python sources and public `banking77` files under `/mnt/shared` on each guest. Both processes use Gloo over private IPv4. Keep the rendezvous and Gloo ports private. Run the [two-host comparison](optimization.md#from-one-controller) on the controller once the scaling trials release the port. Only the placement comes from the job. Each command uses a fresh output path on the controller.
 
 ```sh
+export HEMATRAIN_REMOTE_PYTHON=/opt/ht/py/bin/python
+lab=runs/rc2-vm
 for batch in 4 8; do
-  /opt/ht/py/bin/python -m benchmarks.crossover --model /opt/ht/model \
-    --banking77 /mnt/shared/banking77 --batch "$batch" --repeats 6 \
-    --peers 192.168.104.1 192.168.104.3 --rank "${RANK:?set this guest rank}" \
-    --port "$((29900 + batch))" --report "/opt/ht/vm-crossover-$batch.json" || exit 1
+  python -m benchmarks.crossover --cluster "$lab/shared.json" --checkout /mnt/shared \
+    --model /opt/ht/model --banking77 /mnt/shared/banking77 --batch "$batch" \
+    --repeats 6 --report "$lab/vm-crossover-$batch.json" || exit 1
 done
 ```
 
-The crossover holds two independent learners in each process. They alternate order on every update. Both ranks must agree on the input hash, platform, relevant versions, settings and final measurement record. They compare SHA-256 digests of the Linux boot IDs to reject two interfaces on the same kernel. Compare those digests with the launch logs. Each of the six epochs starts fresh. All warmup and timed losses must meet the same tolerance as the launch tests. At each epoch end the relative L2 distance between adapters must be at most 0.001. These measurements exclude loading, tokenization and saving.
+The crossover holds two independent learners in each process. They alternate order on every update. Both ranks must agree on the input hash, platform, relevant versions, settings and final measurement record. They compare SHA-256 digests of the Linux boot IDs to reject two interfaces on the same kernel. Compare those digests with the launch logs. Each of the six epochs starts fresh. All warmup and timed losses must meet the same tolerance as the launch tests. At each epoch end the relative L2 distance between adapters must be at most 0.001. These measurements exclude loading, tokenization and saving. Each timed update records the slower rank's elapsed time and the sum of both ranks' process CPU seconds. The latter includes CPU time spent on communication. It cannot account for time lost while the hypervisor deschedules a guest.
 
 ### Interrupt GRPO
 
-Save the two crossover reports as `vm-crossover-4.json` and `vm-crossover-8.json` under the controller's `runs/rc2-vm`. Before the interruption, install one further wrapper, `/opt/ht/launch-loss`, mode 0700. Use the wrapper above with the log path changed from `"$0.boots"` to `/mnt/ht/launch-loss-hta.boots` on the writer and `/mnt/ht/launch-loss-htb.boots` on the survivor. The shared logs outlive the first guest. The [collector](../benchmarks/guest.py) expects pinned SSH aliases `hta` and `htb`. Both guests must have the Linux launcher installed as `/usr/local/bin/hematrain`. Keep the Python environment at `/opt/ht/py`.
+Before the interruption, install one further wrapper, `/opt/ht/launch-loss`, mode 0700. Use the wrapper above with the log path changed from `"$0.boots"` to `/mnt/ht/launch-loss-hta.boots` on the writer and `/mnt/ht/launch-loss-htb.boots` on the survivor. The shared logs outlive the first guest. The [collector](../benchmarks/guest.py) expects pinned SSH aliases `hta` and `htb`. Both guests must have the Linux launcher installed as `/usr/local/bin/hematrain`. Keep the Python environment at `/opt/ht/py`.
 
 ```sh
 set -eo pipefail

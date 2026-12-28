@@ -4,7 +4,7 @@
 
 ## Reproduce RC2
 
-The [RC2 instructions](rc2.md#reproduce-rc2) cover paired timing, teacher-forced gradients, accuracy and network experiments. Download and verify the pinned files using the [original staging commands](#reproduction).
+The [RC2 instructions](rc2.md#reproduce-rc2) cover paired timing, teacher-forced gradients, accuracy and network experiments. Download and verify the pinned files using the [original staging commands](#reproduction). The [one-command DDP comparison](../docs/optimization.md#from-one-controller) runs the same public experiment on two Linux machines you control.
 
 ## RC1 archive
 
