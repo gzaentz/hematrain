@@ -86,6 +86,16 @@ def _counters(peers, execute):
     return values
 
 
+def traffic(before, after):
+    deltas = []
+    for first, last in zip(before, after, strict=True):
+        delta = {key: last[key] - first[key] for key in ("tx", "rx")}
+        if min(delta.values()) < 0:
+            raise RuntimeError("interface counter reset during benchmark")
+        deltas.append(delta)
+    return deltas
+
+
 def _spec(job, peers, strategy, run_id, *, pretrained=False):
     spec = copy.deepcopy(job)
     cluster = spec["cluster"]
@@ -266,12 +276,7 @@ def compare(job, peers, execute, launch, repeats=3, *, pretrained=False, candida
             elapsed = time.perf_counter() - start
             after = _counters(peers, execute)
             verified = _verify(events, strategy)
-            peer_bytes = []
-            for first, last in zip(before, after, strict=True):
-                delta = {key: last[key] - first[key] for key in ("tx", "rx")}
-                if min(delta.values()) < 0:
-                    raise RuntimeError("interface counter reset during benchmark")
-                peer_bytes.append(delta)
+            peer_bytes = traffic(before, after)
             raw = execute(
                 peers[0],
                 "python3",
@@ -393,18 +398,11 @@ def compare(job, peers, execute, launch, repeats=3, *, pretrained=False, candida
     }
 
 
-def prefix_study(job, peers, launch, repeats, splits, write):
-    """Isolate prefix sharing with two real SSH peers and the public fixture."""
+def public_inputs(splits, write):
     import hashlib
 
     from . import banking
-    from .fleet import race
 
-    if len(set(peers)) != 2 or repeats < 2 or repeats % 2:
-        raise ValueError("expected two training peers and balanced pairs")
-    settings = _spec(job, peers, "ddp", "initial", pretrained=True)
-    train = settings["train"]
-    train.update(steps=144, checkpoint_every=16)
     hashes = []
     for path, rows, count in zip(("tickets", "rollouts"), splits[:2], banking.SIZES[:2], strict=True):
         if len(rows) != count:
@@ -412,15 +410,41 @@ def prefix_study(job, peers, launch, repeats, splits, write):
         text = "".join(json.dumps(r) + "\n" for r in rows)
         hashes.append(hashlib.sha256(text.encode("utf-8")).hexdigest())
         write(f"/shared/{path}/train.jsonl", text)
-    results = dict(
+    return dict(
         snapshot=MODEL,
         revision=REVISION,
         dataset="PolyAI/BANKING77",
         dataset_revision=banking.REVISION,
         sha256=hashes,
-        initial_sft_steps=144,
-        initial_sft_seed=train["seed"],
     )
+
+
+def policy_config(train, adapter, output):
+    train.update(
+        mode="grpo",
+        adapter=adapter,
+        data="/shared/rollouts",
+        output=output,
+        lr=0.00005,
+        temperature=1.25,
+        policy_updates=2,
+        beta=0.02,
+        generations=4,
+        max_new_tokens=4,
+    )
+
+
+def prefix_study(job, peers, launch, repeats, splits, write):
+    """Isolate prefix sharing with two real SSH peers and the public fixture."""
+    from .fleet import race
+
+    if len(set(peers)) != 2 or repeats < 2 or repeats % 2:
+        raise ValueError("expected two training peers and balanced pairs")
+    settings = _spec(job, peers, "ddp", "initial", pretrained=True)
+    train = settings["train"]
+    train.update(steps=144, checkpoint_every=16)
+    results = public_inputs(splits, write)
+    results.update(initial_sft_steps=144, initial_sft_seed=train["seed"])
     results["sft"] = race(settings, "prefix_sharing", 8, 40, repeats, launch)
     # Warm-start both GRPO arms from one fixed adapter trained in the same lab.
     events = launch("run", settings)
@@ -433,17 +457,120 @@ def prefix_study(job, peers, launch, repeats, splits, write):
         or saved["samples"] != 576
     ):
         raise RuntimeError("invalid GRPO starting adapter")
-    train.update(
-        mode="grpo",
-        adapter=saved["adapter"],
-        data="/shared/rollouts",
-        output="/shared/compare-policy",
-        lr=0.00005,
-        temperature=1.25,
-        policy_updates=2,
-        beta=0.02,
-        generations=4,
-        max_new_tokens=4,
-    )
+    policy_config(train, saved["adapter"], "/shared/compare-policy")
     results["grpo"] = race(settings, "prefix_sharing", 2, 6, repeats, launch)
     return results
+
+
+# Grade after the network counters close. Only this fresh evaluator receives
+# the held-out rows. It does not use the trainer's tokenizer or scoring code.
+_GRADE = r"""
+import hashlib, json, sys
+from pathlib import Path
+from pretrained_probe import evaluate
+
+def digest(adapter):
+    return hashlib.sha256((Path(adapter) / "adapter_model.safetensors").read_bytes()).hexdigest()
+
+rows = sys.stdin.buffer.read()
+export, initial = sys.argv[1:]
+training = Path("/shared/rollouts" if initial else "/shared/tickets") / "train.jsonl"
+grade = evaluate(Path("/shared/snapshot"), Path(export),
+                 held_out=[json.loads(s) for s in rows.splitlines()], batch_size=16)
+print(json.dumps(dict(evaluation=grade, test_sha256=hashlib.sha256(rows).hexdigest(),
+                      input_sha256=hashlib.sha256(training.read_bytes()).hexdigest(),
+                      adapter_sha256=digest(export),
+                      initial_adapter_sha256=digest(initial) if initial else None), allow_nan=False))
+"""
+
+
+def _measured_stage(spec, peers, launch, execute, held_out):
+    """One complete training launch and independent evaluation, on separate clocks."""
+    from .compare import worker_signature
+
+    cfg = spec["train"]
+    before = _counters(peers, execute)
+    start = time.perf_counter()
+    events = launch("run", spec)
+    elapsed = time.perf_counter() - start
+    deltas = traffic(before, _counters(peers, execute))
+    (ready,) = (e for e in events if e["event"] == "ready")
+    done = events[-1]
+    updates = [e for e in events if e["event"] == "step"]
+    steps = cfg["steps"]
+    if not (
+        ready["step"] == ready["attempt"] == 0
+        and ready["indexer"] == "blood"
+        and ready["mode"] == cfg["mode"]
+        and ready["gradient_compression"] == cfg.get("gradient_compression", "none")
+        and ready["world"] == 2
+        and ready["strategy"] == "ddp"
+        and not ready["prefix_sharing"]
+        and done["event"] == "done"
+        and done["step"] == steps
+        and done["resumed_from"] == 0
+        and done["samples"] == steps * 4
+        and done["tokens"] == sum(e["tokens"] for e in updates)
+        and [e["step"] for e in updates] == list(range(1, steps + 1))
+        and all(e["attempt"] == 0 and e["world"] == 2 for e in updates)
+        and [e["step"] for e in updates if e["committed"]]
+        == list(range(cfg["checkpoint_every"], steps + 1, cfg["checkpoint_every"]))
+    ):
+        raise RuntimeError("unexpected public precision benchmark trajectory")
+    start = time.perf_counter()
+    response = execute(
+        peers[0],
+        "python3",
+        "-c",
+        _GRADE,
+        done["adapter"],
+        cfg.get("adapter", ""),
+        stdin=held_out,
+        timeout=900,
+    )
+    evaluation_seconds = time.perf_counter() - start
+    result = dict(
+        worker=worker_signature(ready, cfg, done["peak_cuda_bytes"]),
+        settings={k: v for k, v in cfg.items() if k not in ("output", "adapter")},
+        launch_seconds=elapsed,
+        training_seconds=done["seconds"],
+        evaluation_seconds=evaluation_seconds,
+        peer_interface_bytes=deltas,
+        peak_rss_bytes=done["peak_rss_bytes"],
+        samples=done["samples"],
+        tokens=done["tokens"],
+        completions=sum(e.get("sequence_count", 0) for e in updates),
+        nonzero_gradients=sum(e["grad_norm"] > 0 for e in updates),
+        mixed_groups=sum(round(4 * (1 - e.get("zero_std_group_fraction", 1))) for e in updates),
+        checkpoints=[e["step"] for e in updates if e["committed"]],
+        losses=[e["loss"] for e in updates],
+        **json.loads(response.splitlines()[-1]),
+    )
+    return result, done["adapter"]
+
+
+def precision_study(job, peers, launch, execute, splits, write):
+    """Compare the fixed SFT → GRPO workflow on a shaped link, including final quality."""
+    from . import banking
+
+    if len(set(peers)) != 2 or tuple(map(len, splits)) != banking.SIZES:
+        raise ValueError("expected two peers and the three BANKING77 splits")
+    study = public_inputs(splits, write)
+    held_out = "".join(json.dumps(x) + "\n" for x in splits[2])
+    study.update(minimum_final_exact=144, trials=[])
+    for trial, seed in enumerate((42, 43, 44)):
+        order = ("ddp", "fp16") if trial % 2 == 0 else ("fp16", "ddp")
+        for arm in order:
+            spec = _spec(job, peers, arm, f"public-{seed}", pretrained=True)
+            cfg = spec["train"]
+            cfg.update(seed=seed, steps=144, timeout_seconds=300)
+            sft, adapter = _measured_stage(spec, peers, launch, execute, held_out)
+            policy_config(cfg, adapter, cfg["output"] + "-policy")
+            cfg.update(steps=8, checkpoint_every=4)
+            policy, _ = _measured_stage(spec, peers, launch, execute, held_out)
+            if policy["initial_adapter_sha256"] != sft["adapter_sha256"]:
+                raise RuntimeError("policy did not start from its own supervised export")
+            row = dict(seed=seed, arm=arm, sft=sft, grpo=policy)
+            print("Completed precision trial", json.dumps(row, allow_nan=False), flush=True)
+            study["trials"].append(row)
+    return study

@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import subprocess
 import time
 import uuid
@@ -64,12 +65,18 @@ def main():
         "--compare-with", choices=("diloco", "fp16", "int8", "int12", "prefix"), default="diloco"
     )
     parser.add_argument("--compare-only", action="store_true", help="end after traffic comparison")
-    parser.add_argument("--banking77", type=Path, help="public dataset for prefix comparisons")
+    parser.add_argument(
+        "--banking77", type=Path, help="public data for the prefix or FP16 workflow comparison"
+    )
     parser.add_argument("--model", type=Path, help="compare with the pinned local SmolLM2 snapshot")
     parser.add_argument(
         "--limited-image", help="tc helper for a 5 Mbit/s, 20 ms egress link per isolated training peer"
     )
     args = parser.parse_args()
+    if args.report and (os.path.lexists(args.report) or not args.report.parent.is_dir()):
+        parser.error("use a new report name in an existing directory")
+    if args.report:
+        from benchmarks.compare import write_new
     if args.compare and (args.prefix_sharing or args.retain_rollout_weights):
         parser.error("use --compare-with prefix to measure an optimization in isolation")
     if args.retain_rollout_weights and (args.strategy not in ("fsdp", "hsdp") or not args.grpo):
@@ -78,7 +85,8 @@ def main():
         if not args.model or not args.banking77 or args.compare % 2 or args.limited_image:
             parser.error("prefix needs --model, --banking77 and paired runs on the direct link")
     elif args.banking77:
-        parser.error("--banking77 requires --compare-with prefix")
+        if args.compare_with != "fp16" or not args.model or args.compare != 3 or not args.limited_image:
+            parser.error("public FP16 needs --compare-with fp16 --model --compare 3 --limited-image")
     if args.loss_phase == "grpo" and (not args.grpo or args.compare_only):
         parser.error("--loss-phase grpo requires a GRPO training phase")
     if args.kill_controller and (args.spare or args.compare or args.loss_phase != "sft"):
@@ -122,13 +130,13 @@ def main():
     if args.wheel:
         results["worker_sha256"] = hashlib.sha256(args.wheel.read_bytes()).hexdigest()
 
-    def run(*cmd, stdin=None, fail=True):
+    def run(*cmd, stdin=None, fail=True, timeout=90):
         return subprocess.run(
-            [*docker, *cmd], input=stdin, capture_output=True, text=True, check=fail, timeout=90
+            [*docker, *cmd], input=stdin, capture_output=True, text=True, check=fail, timeout=timeout
         ).stdout.strip()
 
-    def execute(name, *cmd, user="trainer", stdin=None):
-        return run("exec", "-i", "--user", user, name, *cmd, stdin=stdin)
+    def execute(name, *cmd, user="trainer", stdin=None, timeout=90):
+        return run("exec", "-i", "--user", user, name, *cmd, stdin=stdin, timeout=timeout)
 
     def deliver(name, source, target, digest):
         run("cp", str(source), f"{name}:{target}")
@@ -412,19 +420,18 @@ with open(sys.argv[1] + "/.writer", "r+") as lock:
                     links.append(description)
                 results["egress_discipline"] = links
             results["worker"] = args.wheel.name if args.wheel else "source"
-            if args.compare_with == "prefix":
-                from benchmarks.compare import write_new
-                from benchmarks.network import prefix_study
+            if args.banking77:
+                from benchmarks.network import precision_study, prefix_study
                 from benchmarks.pretrained import public_splits
 
-                results["prefix"] = prefix_study(
-                    job,
-                    peers,
-                    launch,
-                    args.compare,
-                    public_splits(args.banking77),
-                    lambda path, text: write(control, path, text),
-                )
+                def stage(path, text):
+                    write(control, path, text)
+
+                splits = public_splits(args.banking77)
+                if args.compare_with == "prefix":
+                    results["prefix"] = prefix_study(job, peers, launch, args.compare, splits, stage)
+                else:
+                    results["precision"] = precision_study(job, peers, launch, execute, splits, stage)
                 results.pop("probe", None)
                 if args.report:
                     write_new(args.report, results)
@@ -439,9 +446,9 @@ with open(sys.argv[1] + "/.writer", "r+") as lock:
                 candidate=args.compare_with,
             )
             print(json.dumps(results["communication"]["median"]), flush=True)
-            if args.report:
-                args.report.write_text(json.dumps(results, indent=2) + "\n")
             if args.compare_only:
+                if args.report:
+                    write_new(args.report, results)
                 return
         if args.strategy == "diloco":
             job["train"].update(local_steps=2, outer_lr=0.7, outer_momentum=0.9, lr=0.005)
@@ -480,7 +487,7 @@ with open(sys.argv[1] + "/.writer", "r+") as lock:
             if not results["grpo_nonzero_reports"]:
                 raise RuntimeError("GRPO produced no updates")
     if args.report:
-        args.report.write_text(json.dumps(results, indent=2) + "\n")
+        write_new(args.report, results)
     print("Two-node recovery verified.")
 
 

@@ -180,3 +180,123 @@ def test_prefix_comparison_isolates_variable_and_public_inputs(monkeypatch):
     assert first["cluster"] == second["cluster"]
     assert second["train"]["adapter"] == "/shared/fixed"
     assert "adapter" not in first["train"]
+
+
+def test_precision_workflow_isolates_seed_and_precision():
+    import hashlib
+    import itertools
+
+    from benchmarks.network import precision_study
+    from hematrain import __version__
+
+    files = {}
+    inputs = [[{"example": i} for i in range(n)] for n in (192, 32, 160)]
+    counters = itertools.count(0, 100)
+    outputs = set()
+
+    def execute(peer, *args, **kwargs):
+        if args[0] == "cat":
+            return str(next(counters))
+        assert len(kwargs["stdin"].splitlines()) == 160
+        export, parent = args[-2:]
+        assert not parent or parent in outputs
+        return json.dumps(
+            dict(
+                initial_adapter_sha256=hashlib.sha256(parent.encode()).hexdigest() if parent else None,
+                adapter_sha256=hashlib.sha256(export.encode()).hexdigest(),
+            )
+        )
+
+    def launch(mode, spec):
+        cfg = spec["train"]
+        assert mode == "run" and spec["cluster"]["retries"] == 0
+        assert cfg["output"] not in outputs
+        if cfg["mode"] == "grpo":
+            assert cfg["adapter"] + "-policy" == cfg["output"]
+        outputs.add(cfg["output"])
+        n = cfg["steps"]
+        return [
+            dict(
+                event="ready",
+                attempt=0,
+                step=0,
+                indexer="blood",
+                mode=cfg["mode"],
+                world=2,
+                gradient_compression=cfg.get("gradient_compression", "none"),
+                strategy="ddp",
+                prefix_sharing=False,
+                runtime=__version__,
+                workload="mock",
+                device="cpu",
+                backend="gloo",
+                dtype="float32",
+                accelerator=None,
+                trainable=460800,
+                total=135436608 if cfg["mode"] == "grpo" else 134975808,
+                global_batch=4,
+            ),
+            *(
+                dict(
+                    event="step",
+                    step=i,
+                    world=2,
+                    attempt=0,
+                    committed=i % cfg["checkpoint_every"] == 0,
+                    grad_norm=1.0,
+                    loss=1.0,
+                    tokens=8,
+                )
+                for i in range(1, n + 1)
+            ),
+            dict(
+                event="done",
+                step=n,
+                resumed_from=0,
+                samples=4 * n,
+                tokens=8 * n,
+                seconds=1.0,
+                peak_cuda_bytes=0,
+                peak_rss_bytes=1000,
+                adapter=cfg["output"],
+            ),
+        ]
+
+    study = precision_study(
+        {"cluster": {}, "train": {}}, ["node-a", "node-b"], launch, execute, inputs, files.__setitem__
+    )
+    rows = study["trials"]
+    assert [(r["seed"], r["arm"]) for r in rows] == [
+        (42, "ddp"),
+        (42, "fp16"),
+        (43, "fp16"),
+        (43, "ddp"),
+        (44, "ddp"),
+        (44, "fp16"),
+    ]
+    assert len(files) == 2 and len(outputs) == 12 and "node-a" not in json.dumps(study)
+    for row in rows:
+        assert row["sft"]["adapter_sha256"] == row["grpo"]["initial_adapter_sha256"]
+        for mode in ("sft", "grpo"):
+            assert row[mode]["peer_interface_bytes"] == [dict(tx=400, rx=400)] * 2
+    for first, second in zip(rows[::2], rows[1::2], strict=True):
+        for mode in ("sft", "grpo"):
+            a, b = (r[mode]["settings"].copy() for r in (first, second))
+            assert {a.pop("gradient_compression", "none"), b.pop("gradient_compression", "none")} == {
+                "fp16",
+                "none",
+            }
+            assert a == b
+
+
+def test_reject_existing_report_before_starting_lab(tmp_path, monkeypatch):
+    import sys
+
+    from tools import network_lab
+
+    path = tmp_path / "saved.json"
+    path.write_text("do not overwrite")
+    monkeypatch.setattr(sys, "argv", ["lab", "--context", "x", "--binary", "y", "--report", str(path)])
+    with pytest.raises(SystemExit) as err:
+        network_lab.main()
+    assert err.value.code == 2 and path.read_text() == "do not overwrite"

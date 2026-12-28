@@ -27,7 +27,7 @@ The manual measurement scripts accept `--report PATH`. For example, `python -m t
 
 ## Isolated Linux network lab
 
-Use a dedicated Docker context on a Linux kernel. The controller and training peers run in separate Linux containers on an internal network. No ports are published, no existing SSH keys are used, and no host directory is mounted. Each run creates and removes its own network, volume and hosts. The trainer user runs unprivileged. A temporary helper for the shaped link needs network administration capability inside each disposable training peer's network namespace. It verifies the configured egress discipline before measuring.
+Use a dedicated Docker context on a Linux kernel and a fresh path for each report. The controller and training peers run in separate Linux containers on an internal network. No ports are published, no existing SSH keys are used, and no host directory is mounted. Each run creates and removes its own network, volume and hosts. The trainer user runs unprivileged. A temporary helper for the shaped link needs network administration capability inside each disposable training peer's network namespace. It verifies the configured egress discipline before measuring.
 
 Build a Linux launcher for the Docker host architecture and a matching worker wheel. From the source root run the following with `LAB` naming the dedicated context and `BINARY` the Linux launcher path.
 
