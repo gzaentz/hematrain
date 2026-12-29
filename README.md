@@ -113,3 +113,8 @@ The launcher does not rent machines. SSH authenticates process startup. The PyTo
 ## Evidence boundary
 
 The release tests cover CPU training on macOS and Linux, including isolated Linux SSH hosts on one physical machine. The CUDA, NCCL and RDMA paths still need hardware qualification. See the [benchmark record](benchmarks/rc2.md) for exact workloads, raw measurements and limitations. This release implements GRPO with colocated generation. It does not implement a PPO critic, an external rollout service, or live admission of new machines mid-step.
+
+## License
+
+HemaTrain uses the [MIT License](LICENSE). Third-party components retain their own licenses.
+See the [Blood runtime notices](third_party/blood/) for the compiled launcher.

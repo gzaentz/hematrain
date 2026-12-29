@@ -1,6 +1,0 @@
-Copyright 2026 HemaTrain contributors. All rights reserved.
-
-This is a private release candidate. No public distribution license for
-HemaTrain is granted by this package. Third-party components retain their
-own licenses. Notices for the compiled Blood runtime are in third_party/blood.
-PyTorch and Python dependencies are installed separately.

@@ -142,11 +142,14 @@ def main():
     with zipfile.ZipFile(wheel) as archive:
         metadata = {
             f"hematrain-{version}.dist-info/{name}"
-            for name in ("METADATA", "RECORD", "top_level.txt", "WHEEL")
+            for name in ("METADATA", "RECORD", "top_level.txt", "WHEEL", "licenses/LICENSE")
         }
         check_members(wheel, archive.namelist(), worker | metadata)
         if archive.testzip() is not None:
             raise ValueError("wheel CRC error")
+        license_path = f"hematrain-{version}.dist-info/licenses/LICENSE"
+        if archive.read(license_path) != Path("LICENSE").read_bytes():
+            raise ValueError("stale wheel license")
         for path in map(Path, worker):
             if path.is_symlink() or archive.read(str(path)) != path.read_bytes():
                 raise ValueError(f"stale worker wheel: {path}")
@@ -163,11 +166,12 @@ def main():
             "benchmarks",
             "tools",
             "tests",
-        } or filename in {"README.md", "SECURITY.md", "CHANGELOG.md", "COPYRIGHT"}:
+        } or filename in {"README.md", "SECURITY.md", "CHANGELOG.md", "LICENSE"}:
             if not path.is_file() or path.is_symlink():
                 raise ValueError(f"invalid source for release bundle: {path}")
             source.append(path)
-    if Path("third_party/blood/LICENSE") not in source or Path("examples/local.json") not in source:
+    required = {Path("LICENSE"), Path("third_party/blood/LICENSE"), Path("examples/local.json")}
+    if not required.issubset(source):
         raise ValueError("missing required notices or examples in Git")
     with tarfile.open(sdist, "r:gz") as archive:
         tracked = (
